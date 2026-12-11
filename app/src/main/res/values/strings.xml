@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">NotiDigest AI</string>
+    <string name="notification_listener_label">Dịch vụ đọc thông báo NotiDigest AI</string>
+</resources>
