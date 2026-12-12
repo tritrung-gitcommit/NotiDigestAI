@@ -13,3 +13,4 @@
 *.keystore
 /keystore/
 keystore.properties
+memory-bank/mindmap.html

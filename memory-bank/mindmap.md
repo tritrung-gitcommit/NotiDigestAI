@@ -1,0 +1,98 @@
+---
+title: NotiDigest AI — Memory Bank Mindmap (v1.6.0)
+markmap:
+  colorFreezeLevel: 2
+  initialExpandLevel: 2
+  maxWidth: 340
+  duration: 350
+---
+
+# ✨ NotiDigest AI (`v1.6.0` · Build 10)
+
+## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
+- **Định danh ứng dụng**
+  - Package: `com.notidigest.ai`
+  - Nền tảng: Android Native (`Kotlin` · `Jetpack Compose M3` · `Room` · `WorkManager` · `OkHttp`)
+  - SDK: `minSdk = 26` (Android 8.0) → `targetSdk = 35` (Android 15)
+  - GitHub: `https://github.com/tritrung-gitcommit/NotiDigestAI`
+- **Offline-first & Riêng tư tuyệt đối**
+  - 100% lịch sử thông báo lưu cục bộ trong **Room SQLite**
+  - Phân loại **Highlight Offline (0đ)** chạy hoàn toàn trên máy
+  - API Key mã hóa riêng từng hãng bằng **AndroidKeyStore (AES-256-GCM)**
+  - Tự động che mã OTP 4–8 chữ số (`[OTP_HIDDEN]`) trước khi gửi Cloud AI
+  - Không hardcode bí mật / không máy chủ trung gian
+- **Nguyên tắc Zalo bắt buộc**
+  - Tách từng tin `MessagingStyle.messages` chống lặp cộng dồn
+  - **GIỮ NGUYÊN** tin nhắn ẩn `"You have new messages"` / `"Bạn có tin nhắn mới"`
+
+## 🏗️ 2. Kiến Trúc & Bản Đồ Mã Nguồn
+- **🔔 Đọc Thông Báo (`service/`)**
+  - `AppNotificationListener.kt` — `NotificationListenerService` (`exported=true`), lọc `isOngoing` & group summary rỗng, chống trùng 30s / 30 phút cho history stack
+  - `NotificationParser.kt` — `parseAll` tách `MessagingStyle`, bỏ lặp tên chat 1-1, `extractIncrementalNewLines`, `findRedundantCumulativeDuplicateIds`
+- **💾 Dữ Liệu Cục Bộ (`data/db/`, `data/prefs/`, `data/apps/`)**
+  - `Entities.kt` & `Daos.kt` & `AppDatabase.kt` — 4 bảng Room: `notifications`, `highlight_rules`, `daily_summaries` (gồm cache app `app:{storageKey}:{pkg}`), `chat_messages`
+  - `SettingsStore.kt` & `SecureKeyCipher.kt` — DataStore Preferences + mã hóa AES-256-GCM
+  - `InstalledAppsProvider.kt` — 100% app thật trên máy + `LruCache` avatar
+  - `DemoNotificationSeeder.kt` — Tạo / xóa 10 thông báo mẫu tiếng Việt
+- **🔥 Highlight & Nghiệp Vụ (`domain/`, `data/repository/`)**
+  - `HighlightEngine.kt` — Chấm điểm offline theo App, VIP sender, từ khóa, độ ưu tiên
+  - `DateRangeSelection.kt` — *Hôm nay · Hôm qua · Từ ngày–Đến ngày*
+  - `DigestRepository.kt` — Điều phối Room, AI, Highlight, dọn trùng cũ, cache tóm tắt app
+- **🤖 AI Đa Nguồn (`data/ai/`)**
+  - `LlmProvider.kt` & `LlmFactory.kt` — Interface chuẩn không khóa cứng hãng
+  - `GeminiProvider.kt` — Google Gemini (`gemini-3.5-flash-lite` mặc định 2026 + `GET /models`)
+  - `OpenAiCompatibleProvider.kt` — Groq · OpenAI · OpenRouter · Ollama Local Wi-Fi
+  - `PromptBuilder.kt` — Che OTP, tóm tắt JSON 4 phần, `AppAiSummary`, Chat tạo luật 1 chạm (`Áp dụng / Hoàn tác`)
+- **⏰ Tác Vụ Nền (`worker/`)**
+  - `DigestScheduler.kt` & `DailyDigestWorker.kt` — Hẹn 1–2 mốc tóm tắt/ngày (`12:00 · 18:30`)
+  - `BootRescheduleReceiver.kt` — Tự đặt lại lịch sau khi khởi động lại máy
+  - `AppUpdateScheduler.kt` & `AppUpdateCheckWorker.kt` — Tự kiểm tra GitHub Release mỗi 24h
+- **🚀 Tự Động Cập Nhật OTA (`data/update/`)**
+  - `AppUpdateModels.kt` — `VersionComparator` (SemVer), `GitHubReleaseParser`
+  - `AppUpdateManager.kt` — Check `/releases/latest`, tải `.apk` có `%`, kiểm tra ZIP header `PK`, cài đè qua `FileProvider`
+- **🎨 Giao Diện 4 Tab & Studio UI/UX (`ui/`)**
+  - `MainActivity.kt` & `AppNav.kt` — Điều hướng 4 tab, Banner cập nhật nổi, deep-link thông báo
+  - `Theme.kt`, `UiThemeConfig.kt`, `AppSurfaceCard.kt` — 6 mẫu UI/UX + 4 kiểu thẻ + `NotiSurfaceCard` chuẩn WCAG
+  - `DigestScreen.kt` — Tab 1: Tóm tắt AI 4 phần + Highlight + Chọn ngày
+  - `ChatScreen.kt` — Tab 2: Hỏi AI + Thẻ đề xuất luật 1 chạm
+  - `FeedScreen.kt` — Tab 3: Dòng thông báo + Chip lọc App động có Avatar + `AppAiSummaryCard`
+  - `SettingsScreen.kt` — Tab 4: Menu gọn mở trang con toàn màn hình
+    - `AppearanceSettingsScreen.kt` — Studio 6 mẫu UI/UX có Xem trước trực tiếp
+    - `AppUpdateDialog.kt` — Hộp thoại Changelog + tiến trình tải & cài đặt
+    - `RuleEditorSheet.kt` & `ExcludedAppsSheet.kt` — Trang toàn màn hình chọn app thật
+
+## 🧠 3. Quyết Định Kỹ Thuật & Bài Học Đã Chốt
+- **POCO F5 Pro / HyperOS cài APK**
+  - Bắt buộc xuất bản **Release APK ký số cố định** (`CN=NotiDigest AI`, V2+V3)
+  - Tránh lỗi `"The app wasn't installed"` của bản Debug và cho phép OTA cài đè giữ nguyên 100% dữ liệu
+- **Đọc tin Zalo thực tế**
+  - Không dùng gộp chuỗi `MessagingStyle` (gây lặp tin 3 lần) → tách từng message theo timestamp & hash
+  - Không lọc placeholder `"You have new messages"` vì đó là tin nhắn ẩn Zalo
+- **AI & Model 2026**
+  - Bỏ mặc định `gemini-2.5-flash` (đã ngừng hỗ trợ), dùng `gemini-3.5-flash-lite` + tự migrate + nút tải model live
+- **UX & Độ tương phản UI**
+  - Dùng trang con toàn màn hình thay `ModalBottomSheet` trong RuleEditor (hết lỗi vuốt trôi)
+  - Kiểm chứng toán học mọi bảng màu bằng `UiThemeConfigTest`: `delta(nền, thẻ) ≥ 12/255`, `WCAG tiêu đề ≥ 7.0:1`, `WCAG nội dung ≥ 6.0:1`
+
+## 🛠️ 4. Môi Trường Build & Phát Hành (Windows)
+- **Công cụ cục bộ**
+  - JDK 17: `Eclipse Adoptium 17.0.21`
+  - Android SDK 35: `platform-tools`, `platforms/android-35`, `build-tools/35.0.0`
+  - Gradle Wrapper `8.11.1` · `gh` CLI (`tritrung-gitcommit`) · `Node.js / npx` (Markmap)
+- **Kiểm tra & Đóng gói chuẩn**
+  - Lệnh: `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon`
+  - Kiểm thử hiện tại: **45/45 unit test PASS** · `0 warning` · `apksigner verify PASS`
+- **Triển khai & Bảo mật**
+  - Chép APK vào POCO F5 Pro qua Windows MTP (`Shell.Application`)
+  - Git dùng email ẩn danh `tritrung-gitcommit@users.noreply.github.com`
+  - Giữ ngoài Git (`.gitignore`): `keystore/`, `keystore.properties`, `local.properties`, `*.apk`, `memory-bank/mindmap.html`
+
+## 🚀 5. Lịch Sử Phiên Bản & Trạng Thái Hiện Tại
+- **`v1.0.0` → `v1.2.x`** — Nền tảng Room + `NotificationListener` + Highlight 0đ + App thật có Avatar + AI 5 hãng + Chat tạo luật 1 chạm
+- **`v1.3.0`** — Lịch tự động `WorkManager` + Chọn khoảng ngày + Phát hành GitHub lần đầu (`33/33 test`)
+- **`v1.4.0`** — Sửa lặp tin Zalo + Giữ tin ẩn + Chip lọc App động + Auto AI tóm tắt từng app (`38/38 test`)
+- **`v1.5.0`** — Studio Giao diện 6 mẫu Google/hiện đại + 4 kiểu thẻ + Tách nền chuẩn WCAG (`41/41 test`)
+- **`v1.6.0` (Mới nhất · Đã Release GitHub)** — Memory Bank + In-App Auto-Updater từ GitHub Releases (`45/45 test`, commit `c69a44c`)
+- **Trạng thái hiện tại**
+  - Đã chép `NotiDigestAI-v1.6.0.apk` lên POCO F5 Pro & công khai trên GitHub Releases
+  - Các bản `v1.6.1+` sau này chỉ cần publish Release mới → máy tự nhận thông báo cập nhật trong app

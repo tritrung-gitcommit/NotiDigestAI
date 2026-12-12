@@ -1,7 +1,7 @@
 # Changelog — NotiDigest AI
 
 ## `v1.6.0` (`versionCode = 10`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.0`)*
-- **Memory Bank dự án:** Tạo bộ 6 tài liệu trong `memory-bank/` và cập nhật quy tắc đọc/ghi bắt buộc trong `AGENTS.md`.
+- **Memory Bank dự án:** Tạo bộ 6 tài liệu trong `memory-bank/`, thêm sơ đồ tư duy tổng hợp `memory-bank/mindmap.md` (định dạng Markmap) và cập nhật quy tắc đọc/ghi bắt buộc trong `AGENTS.md`.
 - **Tự động cập nhật từ GitHub Releases (OTA):**
   - Thêm `AppUpdateModels.kt` (`VersionComparator`, `GitHubReleaseParser`), `AppUpdateManager.kt` (tải APK có `%` + kiểm tra ZIP header + `FileProvider`), `AppUpdateScheduler.kt` & `AppUpdateCheckWorker.kt` (kiểm tra nền mỗi 24h + thông báo hệ thống).
   - Thêm Banner cập nhật nổi trong `AppNav.kt`, hộp thoại `AppUpdateDialog.kt`, mục `Cập nhật ứng dụng` trong `SettingsScreen.kt` và tự tiếp tục cài đặt sau khi cấp quyền `REQUEST_INSTALL_PACKAGES`.
