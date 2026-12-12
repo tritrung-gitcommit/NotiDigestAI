@@ -17,6 +17,7 @@ import com.notidigest.ai.data.demo.DemoNotificationSeeder
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.domain.DateRangeSelection
 import com.notidigest.ai.domain.HighlightEngine
+import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.service.NotificationParser
 import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.worker.ScheduleConfig
@@ -82,7 +83,25 @@ class DigestRepository(
 
     suspend fun ensureInitialized() {
         database.ensureDefaultRulesSeeded()
+        migratePriorityScaleIfNeeded()
         cleanupCumulativeDuplicates()
+    }
+
+    private suspend fun migratePriorityScaleIfNeeded() {
+        if (settingsStore.getPriorityScaleV2Migrated()) return
+        val dao = database.highlightRuleDao()
+        val existing = dao.observeAll().first()
+        val isLegacyScale = existing.isNotEmpty() && existing.all { it.priority <= 2 }
+        if (isLegacyScale) {
+            existing.forEach { rule ->
+                val upgraded = HighlightPriority.migrateLegacyPriority(rule.priority)
+                if (upgraded != rule.priority) {
+                    dao.upsert(rule.copy(priority = upgraded))
+                }
+            }
+            reEvaluateAllNotifications()
+        }
+        settingsStore.setPriorityScaleV2Migrated(true)
     }
 
     suspend fun cleanupCumulativeDuplicates(): Int {
@@ -311,7 +330,10 @@ class DigestRepository(
             val rule = HighlightRuleEntity(
                 name = proposal.name.ifBlank { "Luật AI đề xuất" },
                 colorHex = proposal.colorHex.ifBlank { "#EF4444" },
-                priority = proposal.priority.coerceIn(1, 2),
+                priority = proposal.priority.coerceIn(
+                    HighlightPriority.MIN_LEVEL,
+                    HighlightPriority.MAX_LEVEL
+                ),
                 targetPackagesJson = encodeRuleItems(proposal.targetPackages),
                 vipSendersJson = encodeRuleItems(proposal.vipSenders),
                 keywordsJson = encodeRuleItems(proposal.keywords),

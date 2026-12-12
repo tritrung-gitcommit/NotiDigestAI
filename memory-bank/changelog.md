@@ -1,5 +1,15 @@
 # Changelog — NotiDigest AI
 
+## `v1.6.2` (`versionCode = 12`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.2`)*
+- **Chống trùng thông báo cùng khung giờ triệt để (`AppNotificationListener.kt`, `NotificationParser.kt`, `MainViewModel.kt`, `MainActivity.kt`):**
+  - Thêm `Mutex` xử lý tuần tự trong `onNotificationPosted` diệt triệt để race condition khi Zalo/HyperOS bắn 2 sự kiện cách nhau vài mili-giây.
+  - Bổ sung `stripRedundantTitlePrefix` loại tiền tố lặp `"$senderOrTitle: "` trên cả `MessagingStyle` lẫn `BigText`/`PlainText` (vẫn giữ nguyên tin nhắn ẩn Zalo `"You have new messages"`).
+  - Mở rộng cửa sổ dedup tuyệt đối lên 2 phút, nâng cấp `findRedundantCumulativeDuplicateIds` dọn cả bản trùng cùng phút/lệch tiền tố và tự dọn nhẹ khi `onResume`.
+- **Bảng màu tự chọn & 5 mức độ ưu tiên cho Luật Highlight (`RuleEditorSheet.kt`, `HighlightEngine.kt`, `DigestRepository.kt`, `SettingsScreen.kt`):**
+  - Thêm bảng pha màu tự chọn HSV 2D (`Saturation × Value`) + thanh Hue cầu vồng + nhập mã `#RRGGBB` + 14 màu gợi ý nhanh + thẻ Xem trước trực tiếp.
+  - Mở rộng mức độ ưu tiên thành 5 mức (*Rất cao · Cao · Trung bình · Thấp · Rất thấp*) kèm tự động nâng cấp 1 lần cho luật cũ (`2→5`, `1→3`).
+- **Kiểm thử & phát hành:** **50/50 unit test PASS** (+5 test mới), 0 warning, phát hành GitHub Release `v1.6.2` cập nhật OTA 1 chạm.
+
 ## `v1.6.1` (`versionCode = 11`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.1`)*
 - **Sửa khoảng trống khung Chat & bàn phím (`AppNav.kt`, `ChatScreen.kt`):** Bổ sung `.consumeWindowInsets(innerPadding)` trên container chính của `Scaffold` để loại bỏ tình trạng cộng dồn chiều cao `NavigationBar` với `imePadding()` khi bật bàn phím trên Android 15 edge-to-edge.
 - **Đồng bộ kích thước các khung trong Cài đặt (`SettingsScreen.kt`, `AppearanceSettingsScreen.kt`, `UiThemeConfig.kt`, `RuleEditorSheet.kt`):**

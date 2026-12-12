@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.notidigest.ai.domain.HighlightPriority
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -55,7 +56,7 @@ abstract class AppDatabase : RoomDatabase() {
             return HighlightRuleEntity(
                 name = "Công việc",
                 colorHex = "#EF4444",
-                priority = 2,
+                priority = HighlightPriority.VERY_HIGH.level,
                 targetPackagesJson = json.encodeToString(emptyList<String>()),
                 vipSendersJson = json.encodeToString(
                     listOf("Sếp", "HR", "Nhóm Dự Án", "DevOps")

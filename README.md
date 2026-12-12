@@ -2,7 +2,7 @@
 
 **Ứng dụng Android đọc toàn bộ thông báo trong ngày (kèm mốc giờ chính xác), phân loại Highlight Offline-first, Tóm tắt AI đa nguồn (tự động theo lịch hoặc theo khoảng ngày tùy chọn) và Trò chuyện trực tiếp với AI trên điện thoại.**
 
-> **[⬇️ TẢI FILE APK MỚI NHẤT (v1.6.1) TẠI ĐÂY](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest)**
+> **[⬇️ TẢI FILE APK MỚI NHẤT (v1.6.2) TẠI ĐÂY](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest)**
 
 ---
 
@@ -13,7 +13,7 @@
 - **🎨 Studio Giao diện & 6 mẫu UI/UX chuẩn Google mới nhất:** Tùy biến trực tiếp trong Cài đặt kèm khung xem trước sống động: **Material 3 Expressive**, **Material You (động theo hình nền Android 12+)**, **AMOLED Đen Tuyền**, **Gemini Aura**, **Emerald Focus**, **Warm Editorial** · hỗ trợ Sáng/Tối/Hệ thống, 4 kiểu thẻ tách nền sắc nét chuẩn WCAG, độ tương phản & mật độ hiển thị.
 - **🚀 Tự động cập nhật APK từ GitHub Releases:** Tự kiểm tra bản phát hành mới hằng ngày (`WorkManager`) và khi mở app → đẩy thông báo & Banner cập nhật → tự tải `.apk` có thanh tiến trình `%` → mở trình cài đặt cập nhật đè 1 chạm (giữ nguyên toàn bộ dữ liệu, API Key & quyền).
 - **🔒 Riêng tư tuyệt đối & Offline-first:** 100% lịch sử thông báo lưu cục bộ bằng **Room (SQLite)** ngay trên điện thoại — không có máy chủ trung gian. API Key được mã hóa bằng **Android Keystore (AES-256-GCM)** và có công tắc **tự động che mã OTP (4–8 chữ số → `[OTP_HIDDEN]`)** trước khi gửi lên Cloud AI.
-- **🔥 Luật Highlight tùy chỉnh (0đ, chạy ngay trên máy):** Tạo/sửa/bật-tắt không giới hạn nhóm Highlight theo **Ứng dụng cài thực tế trên máy (có Avatar icon)**, **Người gửi VIP**, **Từ khóa**, **Màu thẻ** và **Độ ưu tiên** — tự động quét lại toàn bộ thông báo tức thì.
+- **🔥 Luật Highlight tùy chỉnh (0đ, chạy ngay trên máy):** Tạo/sửa/bật-tắt không giới hạn nhóm Highlight theo **Ứng dụng cài thực tế trên máy (có Avatar icon)**, **Người gửi VIP**, **Từ khóa**, **Bảng màu tự chọn HSV & mã Hex** (có xem trước trực tiếp) và **Thang 5 mức độ ưu tiên** (*Rất cao · Cao · Trung bình · Thấp · Rất thấp*) — tự động quét lại toàn bộ thông báo tức thì.
 - **🤖 Đa nguồn AI (`LlmProvider`) & Tải Model live:** Hỗ trợ 5 nguồn AI tách riêng từng API Key:
   - **Google Gemini** (`gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-4-neon`)
   - **Groq** (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant` — siêu nhanh & có gói miễn phí)
@@ -31,7 +31,7 @@
 ## Hướng dẫn cài đặt APK trên điện thoại Android (Android 8.0 – 15)
 
 ### Bước 1: Tải và cài file `.apk`
-1. Vào trang [**Releases mới nhất**](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest) và tải file **`NotiDigestAI-v1.6.1.apk`**.
+1. Vào trang [**Releases mới nhất**](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest) và tải file **`NotiDigestAI-v1.6.2.apk`**.
    *(Từ bản `v1.6.0` trở đi, khi có phiên bản mới trên GitHub, app sẽ tự báo và hỗ trợ tải & cập nhật trực tiếp ngay trong ứng dụng.)*
 2. Mở file bằng **ứng dụng Quản lý tệp (File Manager) gốc của điện thoại** (trên Xiaomi/POCO dùng app *Quản lý tệp* màu vàng cài sẵn) → bấm **Cài đặt**.
    - Nếu máy hỏi quyền cài ứng dụng không xác định, hãy bấm **Cho phép**.

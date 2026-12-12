@@ -160,6 +160,7 @@ class MainViewModel(
     private val createdRuleIdsByMessageId = mutableMapOf<Long, Long>()
     private var autoAppSummaryJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var lastForegroundDedupMs: Long = 0L
 
     init {
         refreshInstalledApps()
@@ -365,6 +366,15 @@ class MainViewModel(
     fun refreshInstalledApps(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             installedApps.value = installedAppsProvider.getApps(forceRefresh)
+        }
+    }
+
+    fun runBackgroundDeduplication() {
+        val now = System.currentTimeMillis()
+        if (now - lastForegroundDedupMs < 15_000L) return
+        lastForegroundDedupMs = now
+        viewModelScope.launch {
+            runCatching { repository.cleanupCumulativeDuplicates() }
         }
     }
 

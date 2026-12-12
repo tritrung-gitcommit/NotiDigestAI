@@ -134,6 +134,16 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun getPriorityScaleV2Migrated(): Boolean = context.settingsDataStore.data.map { prefs ->
+        prefs[KEY_PRIORITY_SCALE_V2_MIGRATED] ?: false
+    }.first()
+
+    suspend fun setPriorityScaleV2Migrated(migrated: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_PRIORITY_SCALE_V2_MIGRATED] = migrated
+        }
+    }
+
     suspend fun getExcludedPackages(): Set<String> = excludedPackagesFlow.first()
 
     suspend fun getMaskOtpEnabled(): Boolean = maskOtpEnabledFlow.first()
@@ -219,6 +229,7 @@ class SettingsStore(private val context: Context) {
         private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         private val KEY_LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
         private val KEY_DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag")
+        private val KEY_PRIORITY_SCALE_V2_MIGRATED = booleanPreferencesKey("priority_scale_v2_migrated")
 
         // Fallback tương thích dữ liệu từ v1.2.0
         private val KEY_AI_API_KEY_ENC_LEGACY = stringPreferencesKey("ai_api_key_enc")

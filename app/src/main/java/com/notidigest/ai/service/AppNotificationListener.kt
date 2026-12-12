@@ -15,10 +15,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class AppNotificationListener : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val processingMutex = Mutex()
     private val highlightEngine = HighlightEngine()
 
     private val database: AppDatabase by lazy { AppDatabase.getInstance(applicationContext) }
@@ -38,90 +41,96 @@ class AppNotificationListener : NotificationListenerService() {
         if (sbn == null) return
 
         serviceScope.launch {
-            runCatching {
-                val excludedPackages = settingsStore.getExcludedPackages()
-                if (sbn.packageName in excludedPackages) return@launch
+            processingMutex.withLock {
+                runCatching {
+                    val excludedPackages = settingsStore.getExcludedPackages()
+                    if (sbn.packageName in excludedPackages) return@withLock
 
-                val parsedItems = NotificationParser.parseAll(applicationContext, sbn)
-                if (parsedItems.isEmpty()) return@launch
+                    val parsedItems = NotificationParser.parseAll(applicationContext, sbn)
+                    if (parsedItems.isEmpty()) return@withLock
 
-                database.ensureDefaultRulesSeeded()
+                    database.ensureDefaultRulesSeeded()
 
-                val notificationDao = database.notificationDao()
-                val rules = database.highlightRuleDao().getEnabledRules()
+                    val notificationDao = database.notificationDao()
+                    val rules = database.highlightRuleDao().getEnabledRules()
 
-                for (parsed in parsedItems) {
-                    var contentToSave = parsed.content
-                    var hashToSave = parsed.contentHash
+                    for (parsed in parsedItems) {
+                        var contentToSave = parsed.content
+                        var hashToSave = parsed.contentHash
 
-                    if (parsed.isFromHistoryStack) {
-                        // Tin cũ trong mảng MessagingStyle tích lũy (Zalo/Messenger) → chống lặp trong 30 phút
-                        val recentCount = notificationDao.countRecentDuplicate(
-                            contentHash = hashToSave,
-                            sinceTimestamp = parsed.timestamp - HISTORY_STACK_DEDUP_WINDOW_MS
-                        )
-                        if (recentCount > 0) continue
-                    } else {
-                        // Kiểm tra trùng tuyệt đối trong 30 giây
-                        val recentCount = notificationDao.countRecentDuplicate(
-                            contentHash = hashToSave,
-                            sinceTimestamp = parsed.timestamp - DEDUP_WINDOW_MS
-                        )
-                        if (recentCount > 0) continue
-
-                        // Kiểm tra trường hợp app nối thêm dòng mới vào thông báo cũ (chỉ lấy phần dòng mới)
-                        val latestSameConv = notificationDao.getLatestForConversation(
-                            packageName = parsed.packageName,
-                            senderOrTitle = parsed.senderOrTitle,
-                            sinceTimestamp = parsed.timestamp - INCREMENTAL_MERGE_WINDOW_MS
-                        )
-                        if (latestSameConv != null) {
-                            val incremental = NotificationParser.extractIncrementalNewLines(
-                                previousContent = latestSameConv.content,
-                                incomingContent = contentToSave
+                        if (parsed.isFromHistoryStack) {
+                            // Tin cũ trong mảng MessagingStyle tích lũy (Zalo/Messenger) → chống lặp trong 30 phút
+                            val recentCount = notificationDao.countRecentDuplicate(
+                                contentHash = hashToSave,
+                                sinceTimestamp = parsed.timestamp - HISTORY_STACK_DEDUP_WINDOW_MS
                             )
-                            if (incremental.isBlank()) continue
-                            if (incremental != contentToSave) {
-                                contentToSave = incremental
-                                hashToSave = NotificationParser.computeContentHash(
-                                    packageName = parsed.packageName,
-                                    senderOrTitle = parsed.senderOrTitle,
-                                    content = contentToSave
+                            if (recentCount > 0) continue
+                        } else {
+                            // Chống trùng tuyệt đối trong 2 phút (ngăn Zalo/HyperOS phát lại thông báo cùng khung giờ)
+                            val recentCount = notificationDao.countRecentDuplicate(
+                                contentHash = hashToSave,
+                                sinceTimestamp = parsed.timestamp - DEDUP_WINDOW_MS
+                            )
+                            if (recentCount > 0) continue
+
+                            // Kiểm tra trường hợp app nối thêm dòng mới hoặc phát lại tin trùng tiền tố tiêu đề
+                            val latestSameConv = notificationDao.getLatestForConversation(
+                                packageName = parsed.packageName,
+                                senderOrTitle = parsed.senderOrTitle,
+                                sinceTimestamp = parsed.timestamp - INCREMENTAL_MERGE_WINDOW_MS
+                            )
+                            if (latestSameConv != null) {
+                                val normalizedPrev = NotificationParser.stripRedundantTitlePrefix(
+                                    content = latestSameConv.content,
+                                    senderOrTitle = latestSameConv.senderOrTitle
                                 )
-                                val incrementalDup = notificationDao.countRecentDuplicate(
-                                    contentHash = hashToSave,
-                                    sinceTimestamp = parsed.timestamp - DEDUP_WINDOW_MS
+                                val incremental = NotificationParser.extractIncrementalNewLines(
+                                    previousContent = normalizedPrev,
+                                    incomingContent = contentToSave
                                 )
-                                if (incrementalDup > 0) continue
+                                if (incremental.isBlank()) continue
+                                if (incremental != contentToSave) {
+                                    contentToSave = incremental
+                                    hashToSave = NotificationParser.computeContentHash(
+                                        packageName = parsed.packageName,
+                                        senderOrTitle = parsed.senderOrTitle,
+                                        content = contentToSave
+                                    )
+                                    val incrementalDup = notificationDao.countRecentDuplicate(
+                                        contentHash = hashToSave,
+                                        sinceTimestamp = parsed.timestamp - DEDUP_WINDOW_MS
+                                    )
+                                    if (incrementalDup > 0) continue
+                                }
                             }
                         }
+
+                        val match = highlightEngine.evaluate(
+                            packageName = parsed.packageName,
+                            senderOrTitle = parsed.senderOrTitle,
+                            content = contentToSave,
+                            rules = rules
+                        )
+
+                        val entity = NotificationEntity(
+                            packageName = parsed.packageName,
+                            appName = parsed.appName,
+                            senderOrTitle = parsed.senderOrTitle,
+                            content = contentToSave,
+                            timestamp = parsed.timestamp,
+                            dateKey = parsed.dateKey,
+                            importanceLevel = match.importanceLevel,
+                            matchedRuleName = match.matchedRuleName,
+                            matchedRuleColorHex = match.matchedRuleColorHex,
+                            contentHash = hashToSave,
+                            isDemoData = false
+                        )
+
+                        notificationDao.insert(entity)
                     }
-
-                    val match = highlightEngine.evaluate(
-                        packageName = parsed.packageName,
-                        senderOrTitle = parsed.senderOrTitle,
-                        content = contentToSave,
-                        rules = rules
-                    )
-
-                    val entity = NotificationEntity(
-                        packageName = parsed.packageName,
-                        appName = parsed.appName,
-                        senderOrTitle = parsed.senderOrTitle,
-                        content = contentToSave,
-                        timestamp = parsed.timestamp,
-                        dateKey = parsed.dateKey,
-                        importanceLevel = match.importanceLevel,
-                        matchedRuleName = match.matchedRuleName,
-                        matchedRuleColorHex = match.matchedRuleColorHex,
-                        contentHash = hashToSave,
-                        isDemoData = false
-                    )
-
-                    notificationDao.insert(entity)
+                }.onFailure { error ->
+                    Log.e(TAG, "Không thể xử lý thông báo từ ${sbn.packageName}", error)
                 }
-            }.onFailure { error ->
-                Log.e(TAG, "Không thể xử lý thông báo từ ${sbn.packageName}", error)
             }
         }
     }
@@ -134,7 +143,7 @@ class AppNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "AppNotificationListener"
-        const val DEDUP_WINDOW_MS = 30_000L
+        const val DEDUP_WINDOW_MS = 2 * 60 * 1000L
         const val INCREMENTAL_MERGE_WINDOW_MS = 5 * 60 * 1000L
         const val HISTORY_STACK_DEDUP_WINDOW_MS = 30 * 60 * 1000L
 

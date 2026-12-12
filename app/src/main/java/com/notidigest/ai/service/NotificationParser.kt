@@ -93,12 +93,16 @@ object NotificationParser {
                 val body = msg.text?.toString()?.trim().orEmpty()
                 if (body.isEmpty()) return@forEachIndexed
 
-                val formattedContent = formatMessagingLine(
-                    sender = msg.person?.name?.toString(),
-                    body = body,
-                    conversationTitle = conversationTitle,
-                    rawTitle = rawTitle
+                val formattedContent = stripRedundantTitlePrefix(
+                    content = formatMessagingLine(
+                        sender = msg.person?.name?.toString(),
+                        body = body,
+                        conversationTitle = conversationTitle,
+                        rawTitle = rawTitle
+                    ),
+                    senderOrTitle = senderOrTitle
                 )
+                if (formattedContent.isBlank()) return@forEachIndexed
                 val ts = msg.timestamp.takeIf { it > 0L } ?: fallbackTimestamp
                 val dateKey = formatDateKey(ts)
                 val contentHash = computeContentHash(sbn.packageName, senderOrTitle, formattedContent)
@@ -136,10 +140,13 @@ object NotificationParser {
             return emptyList()
         }
 
-        val resolvedContent = bigText
-            ?: plainText
-            ?: textLines
-            ?: ""
+        val resolvedContent = stripRedundantTitlePrefix(
+            content = bigText
+                ?: plainText
+                ?: textLines
+                ?: "",
+            senderOrTitle = senderOrTitle
+        )
 
         if (resolvedContent.isBlank()) return emptyList()
 
@@ -182,16 +189,68 @@ object NotificationParser {
         }
     }
 
+    /**
+     * Loại bỏ tiền tố lặp trùng với tiêu đề cuộc trò chuyện ở đầu mỗi dòng
+     * (VD: Title = "Group: Anh Nam & PQC 💪", Content = "Group: Anh Nam & PQC 💪: Chí Hải: ..."
+     *  → "Chí Hải: ..."; hoặc Chat 1-1 "Tên A: Nội dung" → "Nội dung").
+     * Giữ nguyên tin nhắn ẩn Zalo ("You have new messages") vì không chứa tiền tố tiêu đề.
+     */
+    fun stripRedundantTitlePrefix(content: String, senderOrTitle: String): String {
+        val cleanContent = content.trim()
+        if (cleanContent.isEmpty()) return ""
+        val cleanTitle = senderOrTitle.trim()
+        if (cleanTitle.isEmpty()) return cleanContent
+
+        val candidates = buildList {
+            add(cleanTitle)
+            if (cleanTitle.contains(" · ")) {
+                cleanTitle.split(" · ")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .forEach { add(it) }
+            }
+        }.distinct()
+
+        return cleanContent.lines()
+            .map { rawLine -> stripSingleLinePrefix(rawLine.trim(), candidates) }
+            .filter { it.isNotEmpty() }
+            .joinToString(separator = "\n")
+    }
+
+    private fun stripSingleLinePrefix(line: String, titleCandidates: List<String>): String {
+        if (line.isEmpty()) return ""
+        for (candidate in titleCandidates) {
+            if (line.length <= candidate.length) continue
+            if (!line.startsWith(candidate, ignoreCase = true)) continue
+            val rest = line.substring(candidate.length).trimStart()
+            if (rest.startsWith(":") || rest.startsWith("：")) {
+                val stripped = rest.drop(1).trim()
+                if (stripped.isNotEmpty()) {
+                    return stripped
+                }
+            }
+        }
+        return line
+    }
+
     fun extractIncrementalNewLines(previousContent: String, incomingContent: String): String {
         val prevLines = previousContent.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val newLines = incomingContent.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (prevLines.isEmpty() || newLines.isEmpty()) return incomingContent.trim()
 
-        if (newLines == prevLines) return ""
+        val prevNorm = prevLines.map { normalizeText(it) }
+        val newNorm = newLines.map { normalizeText(it) }
+
+        if (newNorm == prevNorm) return ""
+
+        // Nếu tin mới là 1 dòng đơn đã xuất hiện y hệt trong tin vừa lưu cùng hội thoại → bỏ qua
+        if (newNorm.size == 1 && prevNorm.contains(newNorm[0])) {
+            return ""
+        }
 
         // Trường hợp app nối thêm dòng mới vào cuối nội dung cũ (VD: [A] -> [A, B] -> [A, B, C])
-        if (newLines.size > prevLines.size && newLines.subList(0, prevLines.size) == prevLines) {
-            return newLines.subList(prevLines.size, newLines.size).joinToString(separator = "\n")
+        if (newNorm.size > prevNorm.size && newNorm.subList(0, prevNorm.size) == prevNorm) {
+            return newLines.subList(prevNorm.size, newLines.size).joinToString(separator = "\n")
         }
 
         return incomingContent.trim()
@@ -204,28 +263,47 @@ object NotificationParser {
         if (items.size < 2) return emptyList()
 
         val redundantIds = LinkedHashSet<Long>()
-        val grouped = items.groupBy { Triple(it.packageName, it.senderOrTitle, it.dateKey) }
+        val grouped = items.groupBy {
+            Triple(
+                it.packageName.trim().lowercase(Locale.ROOT),
+                normalizeText(it.senderOrTitle),
+                it.dateKey
+            )
+        }
 
         for ((_, group) in grouped) {
             if (group.size < 2) continue
             val chronological = group.sortedWith(compareBy<NotificationEntity> { it.timestamp }.thenBy { it.id })
+            val normalizedLinesById = chronological.associate { entity ->
+                val cleaned = stripRedundantTitlePrefix(entity.content, entity.senderOrTitle)
+                entity.id to cleaned.lines().map { normalizeText(it) }.filter { it.isNotEmpty() }
+            }
 
             for (i in 0 until chronological.lastIndex) {
                 val earlier = chronological[i]
-                val earlierLines = earlier.content.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                if (earlier.id in redundantIds) continue
+                val earlierLines = normalizedLinesById[earlier.id].orEmpty()
                 if (earlierLines.isEmpty()) continue
 
                 for (j in (i + 1) until chronological.size) {
                     val later = chronological[j]
+                    if (later.id in redundantIds) continue
                     if (later.timestamp - earlier.timestamp > windowMs) break
 
-                    val laterLines = later.content.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    val laterLines = normalizedLinesById[later.id].orEmpty()
+                    if (laterLines.isEmpty()) continue
+
                     val isExactOrPrefix = laterLines.size >= earlierLines.size &&
                         laterLines.subList(0, earlierLines.size) == earlierLines
 
                     if (isExactOrPrefix) {
                         redundantIds.add(earlier.id)
                         break
+                    }
+
+                    // Nếu bản sau chỉ là 1 dòng lặp lại đã có sẵn trong bản trước cùng cửa sổ thời gian
+                    if (laterLines.size == 1 && earlierLines.contains(laterLines[0])) {
+                        redundantIds.add(later.id)
                     }
                 }
             }

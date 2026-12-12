@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         updatePermissionStatus()
         viewModel.retryInstallIfPermissionJustGranted(::launchApkInstaller)
+        viewModel.runBackgroundDeduplication()
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {

@@ -169,4 +169,67 @@ class NotificationParserTest {
         )
         assertEquals(listOf(1L, 2L), redundant)
     }
+
+    @Test
+    fun `stripRedundantTitlePrefix removes duplicated group or sender prefix while keeping hidden Zalo message`() {
+        assertEquals(
+            "Chí Hải: Dummy gắn R=0 ohm. Kết quả giống với missing R nha a @Nam Leader QC",
+            NotificationParser.stripRedundantTitlePrefix(
+                content = "Group: Anh Nam & PQC 💪: Chí Hải: Dummy gắn R=0 ohm. Kết quả giống với missing R nha a @Nam Leader QC",
+                senderOrTitle = "Group: Anh Nam & PQC 💪"
+            )
+        )
+        assertEquals(
+            "Ngủ trễ đi",
+            NotificationParser.stripRedundantTitlePrefix(
+                content = "Cục Shit Yêu ❤️❤️❤️: Ngủ trễ đi",
+                senderOrTitle = "Cục Shit Yêu ❤️❤️❤️"
+            )
+        )
+        assertEquals(
+            "You have new messages",
+            NotificationParser.stripRedundantTitlePrefix(
+                content = "You have new messages",
+                senderOrTitle = "Zalo"
+            )
+        )
+    }
+
+    @Test
+    fun `findRedundantCumulativeDuplicateIds removes exact same-minute and prefix-mismatched duplicates`() {
+        val baseTime = 1_765_564_500_000L // 01:35
+        val dupA = NotificationEntity(
+            id = 10L,
+            packageName = "com.zing.zalo",
+            appName = "Zalo",
+            senderOrTitle = "Group: Anh Nam & PQC 💪",
+            content = "Group: Anh Nam & PQC 💪: Chí Hải: Dummy gắn R=0 ohm.",
+            timestamp = baseTime,
+            dateKey = "2026-12-13",
+            contentHash = "h10"
+        )
+        val dupB = dupA.copy(
+            id = 11L,
+            content = "Chí Hải: Dummy gắn R=0 ohm.",
+            timestamp = baseTime + 200L,
+            contentHash = "h11"
+        )
+        val dupC = dupA.copy(
+            id = 12L,
+            timestamp = baseTime + 400L,
+            contentHash = "h12"
+        )
+
+        val redundant = NotificationParser.findRedundantCumulativeDuplicateIds(listOf(dupA, dupB, dupC))
+        assertEquals(listOf(10L, 11L), redundant)
+    }
+
+    @Test
+    fun `extractIncrementalNewLines skips single line already present in previous message`() {
+        val prev = "Chí Hải: Dummy gắn R=0 ohm.\nChí Hải: Đã test xong"
+        assertEquals(
+            "",
+            NotificationParser.extractIncrementalNewLines(prev, "Chí Hải: Dummy gắn R=0 ohm.")
+        )
+    }
 }

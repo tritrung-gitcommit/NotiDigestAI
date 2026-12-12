@@ -88,6 +88,7 @@ import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.prefs.SettingsStore
+import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.ui.theme.LayoutDensity
 import com.notidigest.ai.ui.theme.LocalExtendedColors
 import com.notidigest.ai.ui.theme.LocalUiThemeConfig
@@ -1107,9 +1108,9 @@ private fun HighlightRulesDetailContent(
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
+                                        val priorityInfo = HighlightPriority.fromLevel(rule.priority)
                                         Text(
-                                            text = (if (rule.priority >= 2) "Ưu tiên cao" else "Trung bình") +
-                                                " · $appsLabel",
+                                            text = "Ưu tiên: ${priorityInfo.shortLabel} · $appsLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

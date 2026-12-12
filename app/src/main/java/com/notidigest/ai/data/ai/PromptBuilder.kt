@@ -217,13 +217,14 @@ object PromptBuilder {
               "actionType": "highlight_rule",
               "name": "Tên nhóm luật",
               "colorHex": "#EF4444",
-              "priority": 2,
+              "priority": 5,
               "targetPackages": ["com.zing.zalo"],
               "vipSenders": ["Sếp Minh"],
               "keywords": ["báo giá"],
               "summaryText": "Mô tả ngắn gọn 1 câu luật sẽ áp dụng"
             }
             ```
+            Thang mức độ ưu tiên "priority": 5=Rất cao (khẩn cấp), 4=Cao, 3=Trung bình, 2=Thấp, 1=Rất thấp (tham khảo).
             Nếu là yêu cầu bỏ qua ứng dụng, đặt "actionType": "exclude_app", "name": "Bỏ qua <Tên app>", "targetPackages": ["<packageName>"], "summaryText": "Bỏ qua thông báo từ <Tên app>".
             Bảng màu gợi ý: Đỏ #EF4444, Cam #F59E0B, Vàng #EAB308, Xanh lá #10B981, Xanh dương #0EA5E9, Tím #6366F1, Hồng #EC4899.
             Nếu người dùng chỉ hỏi thông tin bình thường (không yêu cầu tạo luật/chặn app), KHÔNG thêm khối ```rule_proposal```.

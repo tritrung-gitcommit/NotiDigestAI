@@ -23,3 +23,6 @@ Ghi nhận các quyết định kỹ thuật đã thống nhất với người 
 7. **Tự động cập nhật APK từ GitHub Releases (`v1.6.0`):**
    - Dùng GitHub API công khai `/repos/tritrung-gitcommit/NotiDigestAI/releases/latest` (không cần server trung gian), kiểm tra khi mở app (cooldown 6h) + nền mỗi 24h (`WorkManager`), tải APK vào `cacheDir/apk_updates/` có tiến trình `%`, cài đặt qua `FileProvider` chuẩn Android 8–15.
    - Ký tất cả bản phát hành bằng cùng keystore cục bộ để cập nhật đè mượt mà, giữ nguyên 100% dữ liệu & quyền.
+8. **Chống trùng đa luồng & Thang 5 mức ưu tiên (`v1.6.2`):**
+   - Mọi sự kiện `onNotificationPosted` PHẢI đi qua `Mutex` tuần tự để chặn race condition khi Zalo/HyperOS phát 2 sự kiện cách nhau vài mili-giây; đồng thời chuẩn hóa loại bỏ tiền tố lặp `"$senderOrTitle: "` trên mọi đường parse trước khi tính `contentHash`.
+   - Luật Highlight hỗ trợ thang 5 mức (`5 = Rất cao` → `1 = Rất thấp`, tất cả `> 0` để giữ nguyên schema Room DB v1) kèm cờ tự động migrate 1 lần (`priority_scale_v2_migrated`) cho thiết bị cũ, và bảng màu tự chọn HSV + Hex 100% Jetpack Compose native.

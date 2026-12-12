@@ -21,7 +21,7 @@ class HighlightEngineTest {
             rules = rules
         )
 
-        assertEquals(2, result.importanceLevel)
+        assertEquals(HighlightPriority.VERY_HIGH.level, result.importanceLevel)
         assertEquals("Công việc", result.matchedRuleName)
         assertEquals("#EF4444", result.matchedRuleColorHex)
     }
@@ -37,7 +37,7 @@ class HighlightEngineTest {
             rules = rules
         )
 
-        assertEquals(2, result.importanceLevel)
+        assertEquals(HighlightPriority.VERY_HIGH.level, result.importanceLevel)
         assertEquals("Công việc", result.matchedRuleName)
     }
 
@@ -124,5 +124,51 @@ class HighlightEngineTest {
         assertEquals(0, result.importanceLevel)
         assertNull(result.matchedRuleName)
         assertNull(result.matchedRuleColorHex)
+    }
+
+    @Test
+    fun `supports 5-level priority scale including low and very low levels`() {
+        val veryLowRule = HighlightRuleEntity(
+            id = 20L,
+            name = "Tham khảo",
+            colorHex = "#64748B",
+            priority = HighlightPriority.VERY_LOW.level,
+            keywordsJson = """["bản tin"]""",
+            isEnabled = true
+        )
+        val lowRule = HighlightRuleEntity(
+            id = 21L,
+            name = "Theo dõi",
+            colorHex = "#0EA5E9",
+            priority = HighlightPriority.LOW.level,
+            keywordsJson = """["bản tin"]""",
+            isEnabled = true
+        )
+
+        val matchedLow = engine.evaluate(
+            packageName = "com.google.android.gm",
+            senderOrTitle = "Newsletter",
+            content = "Bản tin công nghệ tuần này",
+            rules = listOf(veryLowRule, lowRule)
+        )
+        assertEquals(HighlightPriority.LOW.level, matchedLow.importanceLevel)
+        assertEquals("Theo dõi", matchedLow.matchedRuleName)
+
+        val matchedVeryLow = engine.evaluate(
+            packageName = "com.google.android.gm",
+            senderOrTitle = "Newsletter",
+            content = "Bản tin công nghệ tuần này",
+            rules = listOf(veryLowRule)
+        )
+        assertEquals(HighlightPriority.VERY_LOW.level, matchedVeryLow.importanceLevel)
+        assertEquals("Tham khảo", matchedVeryLow.matchedRuleName)
+    }
+
+    @Test
+    fun `migrateLegacyPriority maps old 2-level scale to new 5-level scale`() {
+        assertEquals(HighlightPriority.VERY_HIGH.level, HighlightPriority.migrateLegacyPriority(2))
+        assertEquals(HighlightPriority.MEDIUM.level, HighlightPriority.migrateLegacyPriority(1))
+        assertEquals(HighlightPriority.LOW.level, HighlightPriority.fromLevel(2).level)
+        assertEquals(HighlightPriority.VERY_LOW.level, HighlightPriority.fromLevel(1).level)
     }
 }

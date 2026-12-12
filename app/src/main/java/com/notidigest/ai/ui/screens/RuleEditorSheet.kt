@@ -1,10 +1,14 @@
 package com.notidigest.ai.ui.screens
 
+import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +47,6 @@ import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,9 +71,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -79,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import com.notidigest.ai.data.apps.InstalledAppInfo
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.domain.HighlightEngine
+import com.notidigest.ai.domain.HighlightPriority
+import com.notidigest.ai.ui.theme.LocalExtendedColors
 import com.notidigest.ai.ui.theme.NotiSurfaceCard
 import com.notidigest.ai.ui.theme.parseColorHex
 import java.util.Locale
@@ -87,11 +97,18 @@ private data class NamedColorOption(val hex: String, val label: String)
 
 private val RULE_COLOR_OPTIONS = listOf(
     NamedColorOption("#EF4444", "Đỏ"),
-    NamedColorOption("#F59E0B", "Cam"),
+    NamedColorOption("#F43F5E", "Đỏ hồng"),
+    NamedColorOption("#F97316", "Cam đậm"),
+    NamedColorOption("#F59E0B", "Hổ phách"),
     NamedColorOption("#EAB308", "Vàng"),
+    NamedColorOption("#84CC16", "Xanh chanh"),
     NamedColorOption("#10B981", "Xanh lá"),
+    NamedColorOption("#14B8A6", "Ngọc lam"),
+    NamedColorOption("#06B6D4", "Xanh lơ"),
     NamedColorOption("#0EA5E9", "Xanh dương"),
+    NamedColorOption("#3B82F6", "Xanh lam"),
     NamedColorOption("#6366F1", "Chàm"),
+    NamedColorOption("#8B5CF6", "Tím"),
     NamedColorOption("#EC4899", "Hồng")
 )
 
@@ -136,7 +153,9 @@ fun RuleEditorScreen(
     var subPage by remember { mutableStateOf(RuleEditorSubPage.MAIN) }
     var name by remember(editingRule) { mutableStateOf(editingRule?.name.orEmpty()) }
     var colorHex by remember(editingRule) { mutableStateOf(editingRule?.colorHex ?: RULE_COLOR_OPTIONS.first().hex) }
-    var priority by remember(editingRule) { mutableIntStateOf(editingRule?.priority ?: 2) }
+    var priority by remember(editingRule) {
+        mutableIntStateOf(editingRule?.priority ?: HighlightPriority.VERY_HIGH.level)
+    }
     var selectedPackages by remember(editingRule) {
         mutableStateOf(
             if (editingRule != null) parseRuleItems(editingRule.targetPackagesJson).toSet()
@@ -201,8 +220,9 @@ fun RuleEditorScreen(
     }
 
     val currentColorLabel = remember(colorHex) {
-        RULE_COLOR_OPTIONS.firstOrNull { it.hex.equals(colorHex, ignoreCase = true) }?.label ?: colorHex
+        RULE_COLOR_OPTIONS.firstOrNull { it.hex.equals(colorHex, ignoreCase = true) }?.label ?: "Tự chọn"
     }
+    val currentPriority = remember(priority) { HighlightPriority.fromLevel(priority) }
 
     val accentColor = parseColorHex(colorHex)
 
@@ -305,9 +325,9 @@ fun RuleEditorScreen(
 
                     RuleEditorMenuRow(
                         icon = Icons.Rounded.PriorityHigh,
-                        iconTint = if (priority >= 2) Color(0xFFEF4444) else Color(0xFFF59E0B),
+                        iconTint = parseColorHex(currentPriority.badgeColorHex),
                         title = "Mức độ ưu tiên",
-                        subtitle = if (priority >= 2) "Rất cao (Công việc / Khẩn cấp)" else "Trung bình (Đáng chú ý)",
+                        subtitle = "${currentPriority.label} · Mức ${currentPriority.level}/5",
                         onClick = { subPage = RuleEditorSubPage.PRIORITY }
                     )
 
@@ -405,6 +425,18 @@ fun RuleEditorScreen(
             }
 
             RuleEditorSubPage.COLOR -> {
+                CustomColorPickerSubPage(
+                    modifier = Modifier.weight(1f),
+                    rulePreviewName = name.trim().ifEmpty { "Công việc" },
+                    initialHex = colorHex,
+                    onConfirmColor = { chosenHex ->
+                        colorHex = chosenHex
+                        subPage = RuleEditorSubPage.MAIN
+                    }
+                )
+            }
+
+            RuleEditorSubPage.PRIORITY -> {
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -412,118 +444,23 @@ fun RuleEditorScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Chọn màu viền và nhãn hiển thị nổi bật cho nhóm luật này:",
+                        text = "Chọn mức độ ưu tiên (5 mức). Khi thông báo khớp nhiều luật cùng lúc, luật có mức cao hơn sẽ được ưu tiên hiển thị.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    RULE_COLOR_OPTIONS.forEach { opt ->
-                        val c = parseColorHex(opt.hex)
-                        val selected = colorHex.equals(opt.hex, ignoreCase = true)
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    colorHex = opt.hex
-                                    subPage = RuleEditorSubPage.MAIN
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selected) {
-                                    c.copy(alpha = 0.12f)
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                }
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(c)
-                                            .then(
-                                                if (selected) {
-                                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                                } else Modifier
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                    Column {
-                                        Text(
-                                            text = opt.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = opt.hex,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                if (selected) {
-                                    Text(
-                                        text = "Đang chọn",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = c
-                                    )
-                                }
+                    HighlightPriority.entries.forEach { level ->
+                        PriorityOptionCard(
+                            priorityLevel = level,
+                            selected = currentPriority == level,
+                            onClick = {
+                                priority = level.level
+                                subPage = RuleEditorSubPage.MAIN
                             }
-                        }
+                        )
                     }
-                }
-            }
 
-            RuleEditorSubPage.PRIORITY -> {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Khi một thông báo khớp nhiều luật cùng lúc, luật có mức ưu tiên cao hơn sẽ được chọn.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    PriorityOptionCard(
-                        title = "Rất cao (Công việc / Khẩn cấp)",
-                        description = "Đưa lên nhóm quan trọng nhất khi tóm tắt AI và chấm điểm ưu tiên cao nhất.",
-                        selected = priority == 2,
-                        onClick = {
-                            priority = 2
-                            subPage = RuleEditorSubPage.MAIN
-                        }
-                    )
-
-                    PriorityOptionCard(
-                        title = "Trung bình (Đáng chú ý)",
-                        description = "Vẫn gắn thẻ Highlight nổi bật nhưng nhường ưu tiên nếu trùng với luật Rất cao.",
-                        selected = priority == 1,
-                        onClick = {
-                            priority = 1
-                            subPage = RuleEditorSubPage.MAIN
-                        }
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
 
@@ -765,39 +702,377 @@ private fun RuleEditorMenuRow(
 
 @Composable
 private fun PriorityOptionCard(
-    title: String,
-    description: String,
+    priorityLevel: HighlightPriority,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        )
+    val badgeColor = parseColorHex(priorityLevel.badgeColorHex)
+    val ext = LocalExtendedColors.current
+
+    NotiSurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        highlightColor = if (selected) badgeColor else null,
+        accentBarColor = badgeColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             RadioButton(selected = selected, onClick = onClick)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = priorityLevel.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeColor.copy(alpha = if (ext.isDark) 0.24f else 0.14f)
+                    ) {
+                        Text(
+                            text = "Mức ${priorityLevel.level}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 Text(
-                    text = description,
+                    text = priorityLevel.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomColorPickerSubPage(
+    modifier: Modifier = Modifier,
+    rulePreviewName: String,
+    initialHex: String,
+    onConfirmColor: (String) -> Unit
+) {
+    val ext = LocalExtendedColors.current
+    val initialHsv = remember(initialHex) {
+        val hsv = FloatArray(3)
+        val parsed = parseColorHex(initialHex)
+        AndroidColor.colorToHSV(parsed.toArgb(), hsv)
+        hsv
+    }
+
+    var hue by remember(initialHex) { mutableFloatStateOf(initialHsv[0]) }
+    var saturation by remember(initialHex) { mutableFloatStateOf(initialHsv[1]) }
+    var value by remember(initialHex) { mutableFloatStateOf(initialHsv[2]) }
+    var hexInput by remember(initialHex) { mutableStateOf(initialHex.uppercase(Locale.ROOT)) }
+    var hexError by remember { mutableStateOf<String?>(null) }
+
+    val currentColorInt = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))
+    val currentColor = Color(currentColorInt)
+    val currentHex = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and currentColorInt)
+
+    fun syncFromHex(rawHex: String) {
+        val normalized = rawHex.trim().uppercase(Locale.ROOT)
+        hexInput = normalized
+        val candidate = if (normalized.startsWith("#")) normalized else "#$normalized"
+        if (Regex("^#[0-9A-F]{6}$").matches(candidate)) {
+            val hsv = FloatArray(3)
+            AndroidColor.colorToHSV(AndroidColor.parseColor(candidate), hsv)
+            hue = hsv[0]
+            saturation = hsv[1]
+            value = hsv[2]
+            hexError = null
+        } else if (normalized.isNotEmpty()) {
+            hexError = "Nhập đủ 6 ký tự mã màu Hex (VD: #FF5722)"
+        }
+    }
+
+    fun applyHsv(newHue: Float, newSat: Float, newVal: Float) {
+        hue = newHue.coerceIn(0f, 360f)
+        saturation = newSat.coerceIn(0f, 1f)
+        value = newVal.coerceIn(0f, 1f)
+        val argb = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))
+        hexInput = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and argb)
+        hexError = null
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Thẻ xem trước trực tiếp
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Xem trước trên thẻ thông báo",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                NotiSurfaceCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    highlightColor = currentColor
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "09:30 · Zalo",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(currentColor.copy(alpha = if (ext.isDark) 0.24f else 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = rulePreviewName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = currentColor
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Nhóm dự án · Màu đang chọn: $currentHex",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Thông báo khớp luật này sẽ hiển thị nổi bật với viền, thanh nhấn trái và nhãn màu bạn chọn.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.bodyTextColor
+                        )
+                    }
+                }
+            }
+
+            // 2. Bảng 14 màu gợi ý nhanh
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Màu gợi ý nhanh",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RULE_COLOR_OPTIONS.forEach { opt ->
+                        val swatchColor = parseColorHex(opt.hex)
+                        val isSelected = currentHex.equals(opt.hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        ext.cardBorder
+                                    },
+                                    shape = CircleShape
+                                )
+                                .clickable { syncFromHex(opt.hex) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = opt.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Bảng pha màu tự chọn (2D Saturation × Value + Thanh cầu vồng Hue)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Bảng pha màu tự chọn (chạm hoặc kéo)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+
+                val pureHueColor = Color(AndroidColor.HSVToColor(floatArrayOf(hue, 1f, 1f)))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(168.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, ext.cardBorder, RoundedCornerShape(14.dp))
+                        .pointerInput(hue) {
+                            detectTapGestures { offset ->
+                                val s = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                val v = (1f - offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                applyHsv(hue, s, v)
+                            }
+                        }
+                        .pointerInput(hue) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val s = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                val v = (1f - change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                applyHsv(hue, s, v)
+                            }
+                        }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.White, pureHueColor)
+                            )
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black)
+                            )
+                        )
+                        val cx = saturation * size.width
+                        val cy = (1f - value) * size.height
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.5f),
+                            radius = 12.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 10.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 2.5.dp.toPx())
+                        )
+                        drawCircle(
+                            color = currentColor,
+                            radius = 8.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+
+                // Thanh cầu vồng chọn tông màu (Hue 0..360)
+                val hueRainbow = remember {
+                    listOf(
+                        Color(0xFFFF0000),
+                        Color(0xFFFFFF00),
+                        Color(0xFF00FF00),
+                        Color(0xFF00FFFF),
+                        Color(0xFF0000FF),
+                        Color(0xFFFF00FF),
+                        Color(0xFFFF0000)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, ext.cardBorder, RoundedCornerShape(16.dp))
+                        .pointerInput(saturation, value) {
+                            detectTapGestures { offset ->
+                                val h = (offset.x / size.width.toFloat()).coerceIn(0f, 1f) * 360f
+                                applyHsv(h, saturation, value)
+                            }
+                        }
+                        .pointerInput(saturation, value) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val h = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f) * 360f
+                                applyHsv(h, saturation, value)
+                            }
+                        }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(brush = Brush.horizontalGradient(colors = hueRainbow))
+                        val hx = (hue / 360f).coerceIn(0f, 1f) * size.width
+                        val cy = size.height / 2f
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.45f),
+                            radius = 12.dp.toPx(),
+                            center = Offset(hx, cy),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 10.dp.toPx(),
+                            center = Offset(hx, cy),
+                            style = Stroke(width = 2.5.dp.toPx())
+                        )
+                    }
+                }
+
+                // Ô nhập mã màu Hex chính xác
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(currentColor)
+                            .border(1.5.dp, ext.cardBorder, RoundedCornerShape(12.dp))
+                    )
+                    OutlinedTextField(
+                        value = hexInput,
+                        onValueChange = ::syncFromHex,
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("Mã màu Hex") },
+                        placeholder = { Text("#EF4444") },
+                        isError = hexError != null,
+                        supportingText = hexError?.let { err -> { Text(err) } }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(10.dp))
+        Button(
+            onClick = { onConfirmColor(currentHex) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Áp dụng màu $currentHex", fontWeight = FontWeight.SemiBold)
         }
     }
 }
