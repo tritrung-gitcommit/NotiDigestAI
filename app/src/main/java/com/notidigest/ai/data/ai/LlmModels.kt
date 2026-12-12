@@ -210,6 +210,13 @@ data class DigestTimelineBlock(
 )
 
 @Serializable
+data class AppAiSummary(
+    val overview: String = "",
+    val keyPoints: List<String> = emptyList(),
+    val actionItems: List<String> = emptyList()
+)
+
+@Serializable
 data class ProposedRuleAction(
     val actionType: String = ACTION_HIGHLIGHT_RULE,
     val name: String = "",

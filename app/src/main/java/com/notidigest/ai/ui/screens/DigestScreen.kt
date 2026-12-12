@@ -27,8 +27,6 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,16 +39,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.notidigest.ai.data.ai.StructuredDailyDigest
 import com.notidigest.ai.domain.DateRangeSelection
 import com.notidigest.ai.service.NotificationParser
+import com.notidigest.ai.ui.theme.LocalExtendedColors
+import com.notidigest.ai.ui.theme.NotiSurfaceCard
 import com.notidigest.ai.ui.viewmodel.MainUiState
 
 @Composable
 fun DigestScreen(
     uiState: MainUiState,
+    loadAppIcon: suspend (String) -> ImageBitmap?,
     onSelectDateRange: (DateRangeSelection) -> Unit,
     onGenerateDigest: () -> Unit,
     onOpenFeedTab: () -> Unit,
@@ -69,12 +72,14 @@ fun DigestScreen(
         0
     }
 
+    val ext = LocalExtendedColors.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(ext.listItemSpacing + 2.dp)
     ) {
         // Header + pill trạng thái lịch tự động + thanh chọn ngày 3 nút gọn đẹp
         item {
@@ -100,7 +105,7 @@ fun DigestScreen(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (scheduleActive) {
-                            Color(0xFF10B981).copy(alpha = 0.14f)
+                            ext.successContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant
                         },
@@ -117,13 +122,13 @@ fun DigestScreen(
                                 imageVector = Icons.Rounded.Alarm,
                                 contentDescription = "Lịch tự động",
                                 modifier = Modifier.size(15.dp),
-                                tint = if (scheduleActive) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (scheduleActive) ext.successColor else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = if (scheduleActive) schedule.activeSlotsLabel() else "Hẹn giờ",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (scheduleActive) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (scheduleActive) ext.successColor else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -160,11 +165,12 @@ fun DigestScreen(
         // Nút Tóm tắt AI / Cảnh báo chưa cấu hình AI
         item {
             if (!uiState.aiConfig.isReady()) {
-                Card(
+                NotiSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                    )
+                    containerColorOverride = MaterialTheme.colorScheme.secondaryContainer
+                        .copy(alpha = if (ext.isDark) 0.55f else 0.5f)
+                        .compositeOver(ext.cardBackground),
+                    showAccentBarIfNormal = false
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -178,7 +184,7 @@ fun DigestScreen(
                         Text(
                             text = "Hãy chọn Google Gemini, Groq (có gói free), OpenAI, OpenRouter hoặc Ollama Local trong Tab Cài đặt để bật tóm tắt thông minh.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = ext.bodyTextColor
                         )
                         Button(
                             onClick = onOpenSettingsTab,
@@ -256,11 +262,11 @@ fun DigestScreen(
         // Lỗi tóm tắt nếu có
         uiState.summaryError?.let { errorMsg ->
             item {
-                Card(
+                NotiSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
+                    containerColorOverride = MaterialTheme.colorScheme.errorContainer,
+                    borderColorOverride = MaterialTheme.colorScheme.error.copy(alpha = 0.55f),
+                    showAccentBarIfNormal = false
                 ) {
                     Text(
                         text = errorMsg,
@@ -275,11 +281,9 @@ fun DigestScreen(
         // Nếu chưa có thông báo nào trong ngày
         if (uiState.allNotificationsForDate.isEmpty()) {
             item {
-                Card(
+                NotiSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    )
+                    showAccentBarIfNormal = false
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -293,7 +297,7 @@ fun DigestScreen(
                         Text(
                             text = "Bạn có thể tạo 10 thông báo mẫu tiếng Việt để thử ngay tính năng Tóm tắt AI và Hỏi AI.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = ext.bodyTextColor
                         )
                         OutlinedButton(
                             onClick = onSeedDemo,
@@ -358,11 +362,9 @@ fun DigestScreen(
 
         if (uiState.highlightNotifications.isEmpty()) {
             item {
-                Card(
+                NotiSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    )
+                    showAccentBarIfNormal = false
                 ) {
                     Text(
                         text = "Chưa có mục nào khớp luật Highlight trong ngày này.",
@@ -379,6 +381,7 @@ fun DigestScreen(
             ) { item ->
                 NotificationItemCard(
                     item = item,
+                    loadAppIcon = loadAppIcon,
                     onClick = onOpenFeedTab
                 )
             }
@@ -393,16 +396,24 @@ private fun StructuredDigestCards(
     createdAt: Long,
     notificationCount: Int
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val ext = LocalExtendedColors.current
+    val aiBannerBg = MaterialTheme.colorScheme.primaryContainer
+        .copy(alpha = if (ext.isDark) 0.56f else 0.48f)
+        .compositeOver(ext.cardBackground)
+
+    Column(verticalArrangement = Arrangement.spacedBy(ext.listItemSpacing + 1.dp)) {
         // Tổng quan + metadata
-        Card(
+        NotiSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            )
+            containerColorOverride = aiBannerBg,
+            borderColorOverride = MaterialTheme.colorScheme.primary.copy(alpha = if (ext.isDark) 0.58f else 0.35f),
+            showAccentBarIfNormal = false
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(
+                    horizontal = ext.cardPaddingHorizontal + 2.dp,
+                    vertical = ext.cardPaddingVertical + 2.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -434,7 +445,8 @@ private fun StructuredDigestCards(
                 if (digest.overview.isNotBlank()) {
                     Text(
                         text = digest.overview,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -448,12 +460,15 @@ private fun StructuredDigestCards(
 
         // 1. Nổi bật & Công việc
         if (digest.highlights.isNotEmpty()) {
-            Card(
+            NotiSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                accentBarColor = Color(0xFFEF4444)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(
+                        horizontal = ext.cardPaddingHorizontal + 2.dp,
+                        vertical = ext.cardPaddingVertical + 2.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -472,7 +487,9 @@ private fun StructuredDigestCards(
                     }
 
                     digest.highlights.forEachIndexed { index, item ->
-                        if (index > 0) HorizontalDivider()
+                        if (index > 0) {
+                            HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.65f))
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -484,28 +501,33 @@ private fun StructuredDigestCards(
                                         .filter { it.isNotBlank() }
                                         .joinToString(" · "),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 if (item.urgency.isNotBlank()) {
+                                    val isHigh = item.urgency.contains("Cao", ignoreCase = true) ||
+                                        item.urgency.contains("Gấp", ignoreCase = true)
+                                    val badgeAccent = if (isHigh) Color(0xFFEF4444) else ext.warningColor
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFFEF4444).copy(alpha = 0.14f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            .background(badgeAccent.copy(alpha = if (ext.isDark) 0.24f else 0.14f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text(
                                             text = item.urgency,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFEF4444),
-                                            fontWeight = FontWeight.SemiBold
+                                            color = badgeAccent,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
                             }
                             Text(
                                 text = item.summary,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ext.bodyTextColor
                             )
                         }
                     }
@@ -515,19 +537,22 @@ private fun StructuredDigestCards(
 
         // 2. Việc cần làm / Cần phản hồi
         if (digest.actionItems.isNotEmpty()) {
-            Card(
+            NotiSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                accentBarColor = ext.successColor
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(
+                        horizontal = ext.cardPaddingHorizontal + 2.dp,
+                        vertical = ext.cardPaddingVertical + 2.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF10B981),
+                            tint = ext.successColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -538,12 +563,16 @@ private fun StructuredDigestCards(
                         )
                     }
 
-                    digest.actionItems.forEach { action ->
+                    digest.actionItems.forEachIndexed { index, action ->
+                        if (index > 0) {
+                            HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.45f))
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "• ${action.task}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             val meta = listOf(action.deadlineOrTime, action.source)
                                 .filter { it.isNotBlank() }
@@ -563,12 +592,15 @@ private fun StructuredDigestCards(
 
         // 3. Tóm tắt theo App
         if (digest.appGroups.isNotEmpty()) {
-            Card(
+            NotiSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                accentBarColor = MaterialTheme.colorScheme.secondary
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(
+                        horizontal = ext.cardPaddingHorizontal + 2.dp,
+                        vertical = ext.cardPaddingVertical + 2.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -587,7 +619,9 @@ private fun StructuredDigestCards(
                     }
 
                     digest.appGroups.forEachIndexed { idx, group ->
-                        if (idx > 0) HorizontalDivider()
+                        if (idx > 0) {
+                            HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.65f))
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = if (group.count > 0) {
@@ -596,12 +630,13 @@ private fun StructuredDigestCards(
                                     group.appName
                                 },
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = group.summary,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = ext.bodyTextColor
                             )
                         }
                     }
@@ -611,12 +646,15 @@ private fun StructuredDigestCards(
 
         // 4. Điểm tin theo khung giờ
         if (digest.timeline.isNotEmpty()) {
-            Card(
+            NotiSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                accentBarColor = MaterialTheme.colorScheme.primary
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(
+                        horizontal = ext.cardPaddingHorizontal + 2.dp,
+                        vertical = ext.cardPaddingVertical + 2.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -647,12 +685,14 @@ private fun StructuredDigestCards(
                                     text = block.period,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                             Text(
                                 text = block.summary,
                                 style = MaterialTheme.typography.bodySmall,
+                                color = ext.bodyTextColor,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -670,9 +710,9 @@ private fun StatCard(
     value: String,
     accent: Color
 ) {
-    Card(
+    NotiSurfaceCard(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        accentBarColor = accent
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

@@ -1,0 +1,29 @@
+# Changelog — NotiDigest AI
+
+## `v1.6.0` (`versionCode = 10`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.0`)*
+- **Memory Bank dự án:** Tạo bộ 6 tài liệu trong `memory-bank/` và cập nhật quy tắc đọc/ghi bắt buộc trong `AGENTS.md`.
+- **Tự động cập nhật từ GitHub Releases (OTA):**
+  - Thêm `AppUpdateModels.kt` (`VersionComparator`, `GitHubReleaseParser`), `AppUpdateManager.kt` (tải APK có `%` + kiểm tra ZIP header + `FileProvider`), `AppUpdateScheduler.kt` & `AppUpdateCheckWorker.kt` (kiểm tra nền mỗi 24h + thông báo hệ thống).
+  - Thêm Banner cập nhật nổi trong `AppNav.kt`, hộp thoại `AppUpdateDialog.kt`, mục `Cập nhật ứng dụng` trong `SettingsScreen.kt` và tự tiếp tục cài đặt sau khi cấp quyền `REQUEST_INSTALL_PACKAGES`.
+- **Kiểm thử & phát hành:** **45/45 unit test PASS** (+4 test `AppUpdateTest`), 0 warning, chữ ký Release V2+V3 hợp lệ, đã chép `NotiDigestAI-v1.6.0.apk` vào POCO F5 Pro và phát hành GitHub Release `v1.6.0`.
+
+## `v1.5.0` (`versionCode = 9`) — 2026-12-12
+- **Studio Giao diện & Chủ đề UI/UX (`AppearanceSettingsScreen.kt`, `UiThemeConfig.kt`, `Theme.kt`, `AppSurfaceCard.kt`):**
+  - Sửa triệt để lỗi thẻ bị chìm vào nền trên cả 4 tab; áp dụng thẻ thống nhất `NotiSurfaceCard` có viền tách nền rõ ràng và chữ đạt chuẩn WCAG AA (`≥ 6.0:1`).
+  - Thêm 6 mẫu UI/UX (*Material 3 Expressive*, *Material You Android 12+*, *AMOLED Đen Tuyền*, *Gemini Aura*, *Emerald Focus*, *Warm Editorial*), chế độ *Hệ thống / Tối / Sáng*, 4 kiểu thẻ (*Viền sắc nét / Nổi khối 3D / Thanh nhấn trái / Tonal*), độ tương phản & mật độ, kèm khung Xem trước trực tiếp.
+  - Thêm avatar thật của ứng dụng trên thẻ thông báo (`FeedScreen` & `DigestScreen`).
+  - Kiểm thử: **41/41 unit test PASS** (+3 test `UiThemeConfigTest` xác minh tương phản toán học).
+
+## `v1.4.0` (`versionCode = 8`) — 2026-12-12
+- **Sửa lặp tin Zalo (`NotificationParser.kt`, `AppNotificationListener.kt`, `DigestRepository.kt`):** Tách từng tin trong `MessagingStyle.messages`, loại lặp tên chat 1-1, dọn bản ghi cộng dồn cũ trong Room DB; giữ nguyên thông báo tin nhắn ẩn Zalo.
+- **Lọc App động & AI tóm tắt tự động theo từng App (`MainViewModel.kt`, `FeedScreen.kt`, `PromptBuilder.kt`):** Tự sinh chip lọc từ các app thực tế có thông báo kèm avatar 18dp; chọn app tự hiện thẻ `AppAiSummaryCard` lưu cache Room `0ms`.
+- Kiểm thử: **38/38 unit test PASS**.
+
+## `v1.3.0` (`versionCode = 7`) — 2026-12-11 *(Đã phát hành GitHub Release `v1.3.0`)*
+- Hoàn thiện Giai đoạn 4: Lịch tự động tóm tắt `WorkManager` (1–2 mốc/ngày, `BootRescheduleReceiver`, nút chạy thử ngay) & Chọn khoảng ngày linh hoạt (*Hôm nay / Hôm qua / Chọn ngày*).
+- Xuất bản kho mã nguồn sạch & GitHub Release `v1.3.0` (`33/33 unit test PASS`).
+
+## `v1.0.0` → `v1.2.x` — 2026-12-10 → 2026-12-11
+- Giai đoạn 1: Khung dự án Kotlin + Compose M3 + Room 4 bảng + `AppNotificationListener` + `HighlightEngine` offline + `DemoNotificationSeeder` + `OnboardingScreen` 3 bước + ký số Release V2+V3.
+- Giai đoạn 2: Quản lý luật Highlight tùy chỉnh, trang toàn màn hình nạp 100% app thật kèm avatar `LruCache`, danh sách app bỏ qua.
+- Giai đoạn 3: Hệ thống AI đa nguồn 5 hãng (`Gemini`, `Groq`, `OpenAI`, `OpenRouter`, `Ollama`), tách key mã hóa `AndroidKeyStore`, cập nhật model 2026 + tải model live `GET /models`, che OTP, tóm tắt JSON 4 phần, Chat tạo luật 1 chạm (`Áp dụng / Hoàn tác`).

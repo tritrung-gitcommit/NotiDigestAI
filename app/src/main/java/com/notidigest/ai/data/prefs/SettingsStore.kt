@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.notidigest.ai.data.ai.AiConfig
 import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
+import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.worker.ScheduleConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -80,6 +82,58 @@ class SettingsStore(private val context: Context) {
         )
     }
 
+    val uiThemeConfigFlow: Flow<UiThemeConfig> = context.settingsDataStore.data.map { prefs ->
+        UiThemeConfig.fromStored(
+            presetName = prefs[KEY_UI_THEME_PRESET],
+            modeName = prefs[KEY_UI_THEME_MODE],
+            cardStyleName = prefs[KEY_UI_CARD_STYLE],
+            contrastName = prefs[KEY_UI_CONTRAST_LEVEL],
+            densityName = prefs[KEY_UI_LAYOUT_DENSITY]
+        )
+    }
+
+    val autoCheckUpdateEnabledFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[KEY_AUTO_CHECK_UPDATE] ?: true
+    }
+
+    suspend fun getAutoCheckUpdateEnabled(): Boolean = autoCheckUpdateEnabledFlow.first()
+
+    suspend fun setAutoCheckUpdateEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_AUTO_CHECK_UPDATE] = enabled
+        }
+    }
+
+    suspend fun getLastUpdateCheckMs(): Long = context.settingsDataStore.data.map { prefs ->
+        prefs[KEY_LAST_UPDATE_CHECK_MS] ?: 0L
+    }.first()
+
+    suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_LAST_UPDATE_CHECK_MS] = timestampMs
+        }
+    }
+
+    suspend fun getLastNotifiedUpdateTag(): String = context.settingsDataStore.data.map { prefs ->
+        prefs[KEY_LAST_NOTIFIED_UPDATE_TAG].orEmpty()
+    }.first()
+
+    suspend fun setLastNotifiedUpdateTag(tag: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_LAST_NOTIFIED_UPDATE_TAG] = tag
+        }
+    }
+
+    suspend fun getDismissedUpdateTag(): String = context.settingsDataStore.data.map { prefs ->
+        prefs[KEY_DISMISSED_UPDATE_TAG].orEmpty()
+    }.first()
+
+    suspend fun setDismissedUpdateTag(tag: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_DISMISSED_UPDATE_TAG] = tag
+        }
+    }
+
     suspend fun getExcludedPackages(): Set<String> = excludedPackagesFlow.first()
 
     suspend fun getMaskOtpEnabled(): Boolean = maskOtpEnabledFlow.first()
@@ -130,6 +184,16 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun saveUiThemeConfig(config: UiThemeConfig) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_UI_THEME_PRESET] = config.preset.name
+            prefs[KEY_UI_THEME_MODE] = config.themeMode.name
+            prefs[KEY_UI_CARD_STYLE] = config.cardStyle.name
+            prefs[KEY_UI_CONTRAST_LEVEL] = config.contrastLevel.name
+            prefs[KEY_UI_LAYOUT_DENSITY] = config.layoutDensity.name
+        }
+    }
+
     companion object {
         private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         private val KEY_EXCLUDED_PACKAGES = stringSetPreferencesKey("excluded_packages")
@@ -144,6 +208,17 @@ class SettingsStore(private val context: Context) {
         private val KEY_SCHEDULE_SLOT2_HOUR = intPreferencesKey("schedule_slot2_hour")
         private val KEY_SCHEDULE_SLOT2_MINUTE = intPreferencesKey("schedule_slot2_minute")
         private val KEY_SCHEDULE_ONLY_NEW = booleanPreferencesKey("schedule_only_new")
+
+        private val KEY_UI_THEME_PRESET = stringPreferencesKey("ui_theme_preset")
+        private val KEY_UI_THEME_MODE = stringPreferencesKey("ui_theme_mode")
+        private val KEY_UI_CARD_STYLE = stringPreferencesKey("ui_card_style")
+        private val KEY_UI_CONTRAST_LEVEL = stringPreferencesKey("ui_contrast_level")
+        private val KEY_UI_LAYOUT_DENSITY = stringPreferencesKey("ui_layout_density")
+
+        private val KEY_AUTO_CHECK_UPDATE = booleanPreferencesKey("auto_check_update_enabled")
+        private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        private val KEY_LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
+        private val KEY_DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag")
 
         // Fallback tương thích dữ liệu từ v1.2.0
         private val KEY_AI_API_KEY_ENC_LEGACY = stringPreferencesKey("ai_api_key_enc")

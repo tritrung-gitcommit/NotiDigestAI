@@ -140,6 +140,40 @@ object PromptBuilder {
         """.trimIndent()
     }
 
+    fun buildAppSummarySystemPrompt(appName: String): String = """
+        Bạn là trợ lý AI của NotiDigest AI chuyên tóm tắt nhanh toàn bộ thông báo từ ứng dụng "$appName" bằng Tiếng Việt tự nhiên, ngắn gọn, dễ quét mắt.
+        Chỉ sử dụng thông tin thực tế trong danh sách thông báo bên dưới, không bịa đặt. Không tiết lộ mã [OTP_HIDDEN].
+        LUÔN trả về DUY NHẤT một đối tượng JSON hợp lệ theo đúng schema sau:
+        {
+          "overview": "1-2 câu tóm tắt tổng quan ngắn gọn về các thông báo của $appName",
+          "keyPoints": [
+            "Gom theo từng người gửi / nhóm chat (kèm giờ ngắn gọn), tối đa 6 ý chính"
+          ],
+          "actionItems": [
+            "Việc cần làm hoặc tin nhắn đang chờ trả lời (để mảng rỗng [] nếu không có)"
+          ]
+        }
+    """.trimIndent()
+
+    fun buildAppSummaryUserPrompt(
+        appName: String,
+        dateRange: DateRangeSelection,
+        notifications: List<NotificationEntity>,
+        maskOtpEnabled: Boolean
+    ): String {
+        val formatted = formatNotificationsForPrompt(notifications, maskOtpEnabled, maxItems = 120)
+        return """
+            Ứng dụng: $appName
+            Khoảng thời gian: ${dateRange.formatDisplayVietnamese()}
+            Tổng số thông báo của $appName: ${notifications.size}
+
+            Danh sách thông báo:
+            $formatted
+
+            Hãy tóm tắt gọn gàng thành JSON theo đúng schema yêu cầu.
+        """.trimIndent()
+    }
+
     fun buildChatSystemPrompt(
         scope: ChatScope,
         notifications: List<NotificationEntity>,
@@ -215,6 +249,25 @@ object PromptBuilder {
 
     fun encodeStructuredDigest(digest: StructuredDailyDigest): String {
         return lenientJson.encodeToString(digest)
+    }
+
+    fun parseAppSummary(rawResponse: String): AppAiSummary {
+        val cleaned = rawResponse.trim()
+        if (cleaned.isEmpty()) return AppAiSummary()
+
+        val candidateJson = jsonFenceRegex.find(cleaned)?.groupValues?.getOrNull(1)
+            ?: extractOuterJsonObject(cleaned)
+            ?: cleaned
+
+        return runCatching {
+            lenientJson.decodeFromString<AppAiSummary>(candidateJson)
+        }.getOrElse {
+            AppAiSummary(overview = cleaned.take(1_000))
+        }
+    }
+
+    fun encodeAppSummary(summary: AppAiSummary): String {
+        return lenientJson.encodeToString(summary)
     }
 
     fun extractChatRuleProposal(rawResponse: String): ParsedChatReply {

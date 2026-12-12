@@ -5,9 +5,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.notidigest.ai.BuildConfig
 import com.notidigest.ai.data.ai.AiConfig
 import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
+import com.notidigest.ai.data.ai.AppAiSummary
 import com.notidigest.ai.data.ai.ChatScope
 import com.notidigest.ai.data.ai.PromptBuilder
 import com.notidigest.ai.data.ai.ProposedRuleAction
@@ -20,28 +22,44 @@ import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.db.NotificationEntity
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.data.repository.DigestRepository
+import com.notidigest.ai.data.update.AppUpdateInfo
+import com.notidigest.ai.data.update.AppUpdateManager
+import com.notidigest.ai.data.update.UpdateDownloadState
 import com.notidigest.ai.domain.DateRangeSelection
 import com.notidigest.ai.service.AppNotificationListener
 import com.notidigest.ai.service.NotificationParser
+import com.notidigest.ai.ui.theme.UiThemeConfig
+import com.notidigest.ai.worker.AppUpdateScheduler
 import com.notidigest.ai.worker.DigestScheduler
 import com.notidigest.ai.worker.ScheduleConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 
-enum class FeedFilter(val label: String) {
-    ALL("Tất cả"),
-    HIGHLIGHT("Highlight"),
-    ZALO("Zalo"),
-    TELEGRAM("Telegram"),
-    MESSENGER("Messenger")
+sealed interface FeedFilter {
+    data object All : FeedFilter
+    data object Highlight : FeedFilter
+    data class ByApp(val packageName: String, val appName: String) : FeedFilter
 }
+
+data class AppFilterSummary(
+    val packageName: String,
+    val appName: String,
+    val count: Int,
+    val highlightCount: Int
+)
 
 data class PermissionStatus(
     val notificationAccessGranted: Boolean = false,
@@ -57,7 +75,8 @@ data class AiTestResult(
 data class MainUiState(
     val selectedDateRange: DateRangeSelection = DateRangeSelection.today(),
     val selectedDateKey: String = NotificationParser.todayDateKey(),
-    val selectedFilter: FeedFilter = FeedFilter.ALL,
+    val selectedFilter: FeedFilter = FeedFilter.All,
+    val availableAppFilters: List<AppFilterSummary> = emptyList(),
     val searchQuery: String = "",
     val allNotificationsForDate: List<NotificationEntity> = emptyList(),
     val filteredNotifications: List<NotificationEntity> = emptyList(),
@@ -73,10 +92,22 @@ data class MainUiState(
     val allAiProfiles: AllAiProfiles = AllAiProfiles(),
     val aiConfig: AiConfig = AiConfig(),
     val scheduleConfig: ScheduleConfig = ScheduleConfig(),
+    val uiThemeConfig: UiThemeConfig = UiThemeConfig.DEFAULT,
+    val autoCheckUpdateEnabled: Boolean = true,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateBannerDismissed: Boolean = false,
+    val showUpdateDialog: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val updateCheckMessage: String? = null,
+    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val latestSummary: DailySummaryEntity? = null,
     val parsedSummary: StructuredDailyDigest? = null,
     val isSummarizing: Boolean = false,
     val summaryError: String? = null,
+    val selectedAppSummaryEntity: DailySummaryEntity? = null,
+    val parsedAppSummary: AppAiSummary? = null,
+    val isSummarizingApp: Boolean = false,
+    val appSummaryError: String? = null,
     val chatScope: ChatScope = ChatScope.TODAY,
     val chatMessages: List<ChatMessageEntity> = emptyList(),
     val isSendingChat: Boolean = false,
@@ -93,13 +124,14 @@ data class MainUiState(
 class MainViewModel(
     private val appContext: Context,
     private val repository: DigestRepository,
-    private val installedAppsProvider: InstalledAppsProvider
+    private val installedAppsProvider: InstalledAppsProvider,
+    private val appUpdateManager: AppUpdateManager
 ) : ViewModel() {
 
     private val viLocale: Locale = Locale.forLanguageTag("vi-VN")
 
     private val selectedDateRange = MutableStateFlow(DateRangeSelection.today())
-    private val selectedFilter = MutableStateFlow(FeedFilter.ALL)
+    private val selectedFilter = MutableStateFlow<FeedFilter>(FeedFilter.All)
     private val searchQuery = MutableStateFlow("")
     private val installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private val permissionStatus = MutableStateFlow(PermissionStatus())
@@ -107,6 +139,8 @@ class MainViewModel(
 
     private val isSummarizing = MutableStateFlow(false)
     private val summaryError = MutableStateFlow<String?>(null)
+    private val isSummarizingApp = MutableStateFlow(false)
+    private val appSummaryError = MutableStateFlow<String?>(null)
     private val chatScope = MutableStateFlow(ChatScope.TODAY)
     private val isSendingChat = MutableStateFlow(false)
     private val chatError = MutableStateFlow<String?>(null)
@@ -116,10 +150,20 @@ class MainViewModel(
     private val isFetchingModels = MutableStateFlow(false)
     private val fetchModelsError = MutableStateFlow<String?>(null)
 
+    private val availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    private val updateBannerDismissed = MutableStateFlow(false)
+    private val showUpdateDialog = MutableStateFlow(false)
+    private val isCheckingUpdate = MutableStateFlow(false)
+    private val updateCheckMessage = MutableStateFlow<String?>(null)
+    private val updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+
     private val createdRuleIdsByMessageId = mutableMapOf<Long, Long>()
+    private var autoAppSummaryJob: Job? = null
+    private var updateDownloadJob: Job? = null
 
     init {
         refreshInstalledApps()
+        checkForUpdateOnStartup()
     }
 
     private val notificationsForDate = selectedDateRange.flatMapLatest { range ->
@@ -128,6 +172,17 @@ class MainViewModel(
 
     private val latestSummaryForDate = selectedDateRange.flatMapLatest { range ->
         repository.observeLatestSummary(range.storageKey)
+    }
+
+    private val selectedAppSummaryFlow = combine(
+        selectedDateRange,
+        selectedFilter
+    ) { range, filter -> range to filter }.flatMapLatest { (range, filter) ->
+        if (filter is FeedFilter.ByApp) {
+            repository.observeAppSummary(range, filter.packageName)
+        } else {
+            flowOf(null)
+        }
     }
 
     private val chatMessagesForDate = selectedDateRange.flatMapLatest { range ->
@@ -151,6 +206,34 @@ class MainViewModel(
         repository.excludedPackagesFlow
     ) { rules, demoCount, maskOtp, onboardingDone, excluded ->
         SettingsBundle(rules, demoCount, maskOtp, onboardingDone, excluded)
+    }
+
+    private val appUpdateStatusFlow = combine(
+        availableUpdate,
+        updateBannerDismissed,
+        showUpdateDialog,
+        isCheckingUpdate,
+        updateCheckMessage
+    ) { info, dismissed, showDialog, checking, checkMsg ->
+        AppUpdateStatusBundle(info, dismissed, showDialog, checking, checkMsg)
+    }
+
+    private val appUpdateFlow = combine(
+        repository.autoCheckUpdateEnabledFlow,
+        appUpdateStatusFlow,
+        updateDownloadState
+    ) { autoEnabled, status, downloadState ->
+        AppUpdateBundle(autoEnabled, status, downloadState)
+    }
+
+    private val appSummaryStateFlow = combine(
+        selectedAppSummaryFlow,
+        isSummarizingApp,
+        appSummaryError,
+        repository.uiThemeConfigFlow,
+        appUpdateFlow
+    ) { entity, loading, err, themeConfig, updateBundle ->
+        AppSummaryBundle(entity, loading, err, themeConfig, updateBundle)
     }
 
     private val aiFlow = combine(
@@ -177,9 +260,10 @@ class MainViewModel(
         fetchedModelsByProvider,
         isFetchingModels,
         fetchModelsError,
-        repository.scheduleConfigFlow
-    ) { modelsMap, fetching, fetchErr, schedule ->
-        ModelDiscoveryBundle(modelsMap, fetching, fetchErr, schedule)
+        repository.scheduleConfigFlow,
+        appSummaryStateFlow
+    ) { modelsMap, fetching, fetchErr, schedule, appSummary ->
+        ModelDiscoveryBundle(modelsMap, fetching, fetchErr, schedule, appSummary)
     }
 
     private val deviceFlow = combine(
@@ -199,20 +283,37 @@ class MainViewModel(
         chatAndTestFlow,
         deviceFlow
     ) { filterBundle, settingsBundle, aiBundle, chatTestBundle, deviceBundle ->
+        val availableApps = buildAppFilterSummaries(filterBundle.notifications)
+        val effectiveFilter = when (val raw = filterBundle.filter) {
+            is FeedFilter.ByApp -> {
+                if (availableApps.any { it.packageName == raw.packageName }) raw else FeedFilter.All
+            }
+            else -> raw
+        }
+
         val filtered = applyFilterAndSearch(
             items = filterBundle.notifications,
-            filter = filterBundle.filter,
+            filter = effectiveFilter,
             query = filterBundle.query
         )
         val highlights = filterBundle.notifications.filter { it.importanceLevel > 0 }
         val parsedDigest = aiBundle.latestSummary?.let { entity ->
             PromptBuilder.parseStructuredDigest(entity.summaryJson)
         }
+        val appSummaryEntity = if (effectiveFilter is FeedFilter.ByApp) {
+            deviceBundle.discovery.appSummary.entity
+        } else {
+            null
+        }
+        val parsedAppSummary = appSummaryEntity?.let { entity ->
+            PromptBuilder.parseAppSummary(entity.summaryJson)
+        }
 
         MainUiState(
             selectedDateRange = filterBundle.dateRange,
             selectedDateKey = filterBundle.dateRange.endDateKey,
-            selectedFilter = filterBundle.filter,
+            selectedFilter = effectiveFilter,
+            availableAppFilters = availableApps,
             searchQuery = filterBundle.query,
             allNotificationsForDate = filterBundle.notifications,
             filteredNotifications = filtered,
@@ -228,10 +329,22 @@ class MainViewModel(
             allAiProfiles = aiBundle.allProfiles,
             aiConfig = aiBundle.allProfiles.activeConfig(),
             scheduleConfig = deviceBundle.discovery.scheduleConfig,
+            uiThemeConfig = deviceBundle.discovery.appSummary.uiThemeConfig,
+            autoCheckUpdateEnabled = deviceBundle.discovery.appSummary.appUpdate.autoCheckEnabled,
+            availableUpdate = deviceBundle.discovery.appSummary.appUpdate.status.availableUpdate,
+            updateBannerDismissed = deviceBundle.discovery.appSummary.appUpdate.status.bannerDismissed,
+            showUpdateDialog = deviceBundle.discovery.appSummary.appUpdate.status.showDialog,
+            isCheckingUpdate = deviceBundle.discovery.appSummary.appUpdate.status.isChecking,
+            updateCheckMessage = deviceBundle.discovery.appSummary.appUpdate.status.checkMessage,
+            updateDownloadState = deviceBundle.discovery.appSummary.appUpdate.downloadState,
             latestSummary = aiBundle.latestSummary,
             parsedSummary = parsedDigest,
             isSummarizing = aiBundle.isSummarizing,
             summaryError = aiBundle.summaryError,
+            selectedAppSummaryEntity = appSummaryEntity,
+            parsedAppSummary = parsedAppSummary,
+            isSummarizingApp = deviceBundle.discovery.appSummary.isLoading,
+            appSummaryError = deviceBundle.discovery.appSummary.error,
             chatScope = chatTestBundle.chatScope,
             chatMessages = aiBundle.chatMessages,
             isSendingChat = chatTestBundle.isSendingChat,
@@ -259,16 +372,193 @@ class MainViewModel(
         return installedAppsProvider.loadAppIcon(packageName)
     }
 
+    fun updateUiThemeConfig(config: UiThemeConfig) {
+        viewModelScope.launch {
+            repository.saveUiThemeConfig(config)
+        }
+    }
+
+    private fun checkForUpdateOnStartup() {
+        viewModelScope.launch {
+            val autoEnabled = repository.autoCheckUpdateEnabledFlow.first()
+            if (!autoEnabled) return@launch
+            val lastCheck = repository.getLastUpdateCheckMs()
+            val now = System.currentTimeMillis()
+            if (now - lastCheck < AppUpdateManager.AUTO_CHECK_COOLDOWN_MS) return@launch
+            checkForAppUpdateInternal(manual = false, openDialogIfAvailable = false)
+        }
+    }
+
+    fun checkForAppUpdate(manual: Boolean, openDialogIfAvailable: Boolean = false) {
+        viewModelScope.launch {
+            checkForAppUpdateInternal(manual = manual, openDialogIfAvailable = openDialogIfAvailable)
+        }
+    }
+
+    private suspend fun checkForAppUpdateInternal(
+        manual: Boolean,
+        openDialogIfAvailable: Boolean
+    ) {
+        if (isCheckingUpdate.value) return
+        isCheckingUpdate.value = true
+        if (manual) {
+            updateCheckMessage.value = null
+        }
+
+        val result = appUpdateManager.checkForUpdate(BuildConfig.VERSION_NAME)
+        isCheckingUpdate.value = false
+
+        result.onSuccess { info ->
+            repository.setLastUpdateCheckMs(System.currentTimeMillis())
+            if (info != null) {
+                availableUpdate.value = info
+                val dismissedTag = repository.getDismissedUpdateTag()
+                updateBannerDismissed.value = !manual && dismissedTag == info.tagName
+                updateCheckMessage.value = "Có phiên bản mới v${info.versionName} (${info.formattedSize()})"
+                if (openDialogIfAvailable) {
+                    updateBannerDismissed.value = false
+                    showUpdateDialog.value = true
+                }
+            } else {
+                availableUpdate.value = null
+                if (manual) {
+                    updateCheckMessage.value = "Bạn đang dùng phiên bản mới nhất (v${BuildConfig.VERSION_NAME})."
+                }
+            }
+        }.onFailure { err ->
+            if (manual) {
+                updateCheckMessage.value = err.message ?: "Không thể kết nối GitHub để kiểm tra cập nhật."
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (availableUpdate.value != null) {
+            showUpdateDialog.value = true
+        }
+    }
+
+    fun closeUpdateDialog() {
+        if (updateDownloadState.value !is UpdateDownloadState.Downloading) {
+            showUpdateDialog.value = false
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        val tag = availableUpdate.value?.tagName ?: return
+        updateBannerDismissed.value = true
+        viewModelScope.launch {
+            repository.setDismissedUpdateTag(tag)
+        }
+    }
+
+    fun setAutoCheckUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoCheckUpdateEnabled(enabled)
+            AppUpdateScheduler.syncPeriodicCheck(appContext, enabled)
+            snackbarMessage.value = if (enabled) {
+                "Đã bật tự động kiểm tra bản cập nhật mỗi ngày"
+            } else {
+                "Đã tắt tự động kiểm tra cập nhật"
+            }
+        }
+    }
+
+    fun startUpdateDownloadAndInstall(
+        onLaunchApkInstaller: (File) -> Unit,
+        onRequestInstallPermission: () -> Unit
+    ) {
+        val info = availableUpdate.value ?: return
+        if (updateDownloadState.value is UpdateDownloadState.Downloading) return
+
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            updateDownloadState.value = UpdateDownloadState.Downloading(
+                percent = 0,
+                downloadedBytes = 0L,
+                totalBytes = info.apkSizeBytes
+            )
+            try {
+                val result = appUpdateManager.downloadApk(info) { percent, downloaded, total ->
+                    updateDownloadState.value = UpdateDownloadState.Downloading(
+                        percent = percent,
+                        downloadedBytes = downloaded,
+                        totalBytes = total
+                    )
+                }
+                result.onSuccess { apkFile ->
+                    if (appUpdateManager.canInstallPackages()) {
+                        updateDownloadState.value = UpdateDownloadState.ReadyToInstall(apkFile.absolutePath)
+                        onLaunchApkInstaller(apkFile)
+                    } else {
+                        updateDownloadState.value = UpdateDownloadState.NeedsInstallPermission(apkFile.absolutePath)
+                        onRequestInstallPermission()
+                    }
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    updateDownloadState.value = UpdateDownloadState.Error(
+                        err.message ?: "Tải bản cập nhật thất bại. Vui lòng thử lại."
+                    )
+                }
+            } catch (_: CancellationException) {
+                updateDownloadState.value = UpdateDownloadState.Idle
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        updateDownloadState.value = UpdateDownloadState.Idle
+    }
+
+    fun installDownloadedApk(
+        onLaunchApkInstaller: (File) -> Unit,
+        onRequestInstallPermission: () -> Unit
+    ) {
+        val path = when (val state = updateDownloadState.value) {
+            is UpdateDownloadState.ReadyToInstall -> state.apkFilePath
+            is UpdateDownloadState.NeedsInstallPermission -> state.apkFilePath
+            else -> return
+        }
+        val file = File(path)
+        if (!file.exists()) {
+            updateDownloadState.value = UpdateDownloadState.Error("File APK tạm đã bị xóa, hãy tải lại.")
+            return
+        }
+        if (appUpdateManager.canInstallPackages()) {
+            updateDownloadState.value = UpdateDownloadState.ReadyToInstall(file.absolutePath)
+            onLaunchApkInstaller(file)
+        } else {
+            updateDownloadState.value = UpdateDownloadState.NeedsInstallPermission(file.absolutePath)
+            onRequestInstallPermission()
+        }
+    }
+
+    fun retryInstallIfPermissionJustGranted(onLaunchApkInstaller: (File) -> Unit) {
+        val pending = updateDownloadState.value as? UpdateDownloadState.NeedsInstallPermission ?: return
+        if (!appUpdateManager.canInstallPackages()) return
+        val file = File(pending.apkFilePath)
+        if (file.exists()) {
+            updateDownloadState.value = UpdateDownloadState.ReadyToInstall(file.absolutePath)
+            onLaunchApkInstaller(file)
+        }
+    }
+
     fun selectDate(dateKey: String) {
-        selectedDateRange.value = DateRangeSelection.single(dateKey)
-        summaryError.value = null
-        chatError.value = null
+        selectDateRange(DateRangeSelection.single(dateKey))
     }
 
     fun selectDateRange(range: DateRangeSelection) {
         selectedDateRange.value = range
         summaryError.value = null
         chatError.value = null
+        appSummaryError.value = null
+
+        val currentFilter = selectedFilter.value
+        if (currentFilter is FeedFilter.ByApp) {
+            scheduleAutoAppSummary(range, currentFilter.packageName, currentFilter.appName, forceRefresh = false)
+        }
     }
 
     fun selectToday() {
@@ -277,6 +567,78 @@ class MainViewModel(
 
     fun selectFilter(filter: FeedFilter) {
         selectedFilter.value = filter
+        appSummaryError.value = null
+
+        if (filter is FeedFilter.ByApp) {
+            scheduleAutoAppSummary(
+                range = selectedDateRange.value,
+                packageName = filter.packageName,
+                appName = filter.appName,
+                forceRefresh = false
+            )
+        } else {
+            autoAppSummaryJob?.cancel()
+            isSummarizingApp.value = false
+        }
+    }
+
+    fun refreshSelectedAppSummary() {
+        val filter = selectedFilter.value as? FeedFilter.ByApp ?: return
+        scheduleAutoAppSummary(
+            range = selectedDateRange.value,
+            packageName = filter.packageName,
+            appName = filter.appName,
+            forceRefresh = true
+        )
+    }
+
+    private fun scheduleAutoAppSummary(
+        range: DateRangeSelection,
+        packageName: String,
+        appName: String,
+        forceRefresh: Boolean
+    ) {
+        autoAppSummaryJob?.cancel()
+        autoAppSummaryJob = viewModelScope.launch {
+            if (!forceRefresh) {
+                delay(350L)
+            }
+
+            val aiConfig = repository.aiConfigFlow.first()
+            if (!aiConfig.isReady()) {
+                isSummarizingApp.value = false
+                if (forceRefresh) {
+                    appSummaryError.value = "Chưa cấu hình API Key AI trong Tab Cài đặt."
+                }
+                return@launch
+            }
+
+            val notificationsForApp = uiState.value.allNotificationsForDate
+                .filter { it.packageName == packageName }
+
+            // Kiểm tra nhanh cache Room trước khi bật spinner để chuyển qua app đã tóm tắt đạt 0ms mượt mà
+            if (!forceRefresh) {
+                val cached = repository.observeAppSummary(range, packageName).first()
+                if (cached != null && notificationsForApp.isNotEmpty() && cached.notificationCount >= notificationsForApp.size) {
+                    isSummarizingApp.value = false
+                    return@launch
+                }
+            }
+
+            isSummarizingApp.value = true
+            appSummaryError.value = null
+
+            val result = repository.generateAppSummary(
+                dateRange = range,
+                packageName = packageName,
+                appName = appName,
+                forceRefresh = forceRefresh
+            )
+            result.onFailure { err ->
+                appSummaryError.value = err.message ?: "Không thể tóm tắt thông báo của $appName."
+            }
+            isSummarizingApp.value = false
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -542,27 +904,34 @@ class MainViewModel(
 
     fun parseRuleItems(rawJson: String): List<String> = repository.parseRuleItems(rawJson)
 
+    private fun buildAppFilterSummaries(items: List<NotificationEntity>): List<AppFilterSummary> {
+        if (items.isEmpty()) return emptyList()
+        return items.groupBy { it.packageName }
+            .map { (pkg, group) ->
+                val displayName = group.firstOrNull { it.appName.isNotBlank() }?.appName
+                    ?: pkg.substringAfterLast('.')
+                AppFilterSummary(
+                    packageName = pkg,
+                    appName = displayName,
+                    count = group.size,
+                    highlightCount = group.count { it.importanceLevel > 0 }
+                )
+            }
+            .sortedWith(
+                compareByDescending<AppFilterSummary> { it.count }
+                    .thenBy { it.appName.lowercase(viLocale) }
+            )
+    }
+
     private fun applyFilterAndSearch(
         items: List<NotificationEntity>,
         filter: FeedFilter,
         query: String
     ): List<NotificationEntity> {
         val byFilter = when (filter) {
-            FeedFilter.ALL -> items
-            FeedFilter.HIGHLIGHT -> items.filter { it.importanceLevel > 0 }
-            FeedFilter.ZALO -> items.filter {
-                it.packageName == "com.zing.zalo" || it.appName.equals("Zalo", ignoreCase = true)
-            }
-            FeedFilter.TELEGRAM -> items.filter {
-                it.packageName.contains("telegram", ignoreCase = true) ||
-                    it.packageName == "org.thunderdog.challegram" ||
-                    it.appName.contains("Telegram", ignoreCase = true)
-            }
-            FeedFilter.MESSENGER -> items.filter {
-                it.packageName == "com.facebook.orca" ||
-                    it.packageName == "com.facebook.mlite" ||
-                    it.appName.contains("Messenger", ignoreCase = true)
-            }
+            FeedFilter.All -> items
+            FeedFilter.Highlight -> items.filter { it.importanceLevel > 0 }
+            is FeedFilter.ByApp -> items.filter { it.packageName == filter.packageName }
         }
 
         val cleanQuery = query.trim().lowercase(viLocale)
@@ -607,11 +976,34 @@ class MainViewModel(
         val aiTestResult: AiTestResult?
     )
 
+    private data class AppUpdateStatusBundle(
+        val availableUpdate: AppUpdateInfo?,
+        val bannerDismissed: Boolean,
+        val showDialog: Boolean,
+        val isChecking: Boolean,
+        val checkMessage: String?
+    )
+
+    private data class AppUpdateBundle(
+        val autoCheckEnabled: Boolean,
+        val status: AppUpdateStatusBundle,
+        val downloadState: UpdateDownloadState
+    )
+
+    private data class AppSummaryBundle(
+        val entity: DailySummaryEntity?,
+        val isLoading: Boolean,
+        val error: String?,
+        val uiThemeConfig: UiThemeConfig,
+        val appUpdate: AppUpdateBundle
+    )
+
     private data class ModelDiscoveryBundle(
         val modelsByProvider: Map<AiProviderType, List<String>>,
         val isFetching: Boolean,
         val error: String?,
-        val scheduleConfig: ScheduleConfig
+        val scheduleConfig: ScheduleConfig,
+        val appSummary: AppSummaryBundle
     )
 
     private data class DeviceBundle(
@@ -626,7 +1018,8 @@ class MainViewModel(
         fun factory(
             appContext: Context,
             repository: DigestRepository,
-            installedAppsProvider: InstalledAppsProvider
+            installedAppsProvider: InstalledAppsProvider,
+            appUpdateManager: AppUpdateManager
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -634,7 +1027,8 @@ class MainViewModel(
                     return MainViewModel(
                         appContext = appContext.applicationContext,
                         repository = repository,
-                        installedAppsProvider = installedAppsProvider
+                        installedAppsProvider = installedAppsProvider,
+                        appUpdateManager = appUpdateManager
                     ) as T
                 }
             }

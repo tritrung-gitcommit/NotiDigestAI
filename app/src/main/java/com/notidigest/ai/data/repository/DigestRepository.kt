@@ -17,6 +17,8 @@ import com.notidigest.ai.data.demo.DemoNotificationSeeder
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.domain.DateRangeSelection
 import com.notidigest.ai.domain.HighlightEngine
+import com.notidigest.ai.service.NotificationParser
+import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.worker.ScheduleConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -46,6 +48,8 @@ class DigestRepository(
     val allAiProfilesFlow: Flow<AllAiProfiles> = settingsStore.allAiProfilesFlow
     val aiConfigFlow: Flow<AiConfig> = settingsStore.aiConfigFlow
     val scheduleConfigFlow: Flow<ScheduleConfig> = settingsStore.scheduleConfigFlow
+    val uiThemeConfigFlow: Flow<UiThemeConfig> = settingsStore.uiThemeConfigFlow
+    val autoCheckUpdateEnabledFlow: Flow<Boolean> = settingsStore.autoCheckUpdateEnabledFlow
     val demoCountFlow: Flow<Int> = database.notificationDao().observeDemoCount()
 
     fun observeNotificationsByDate(dateKey: String): Flow<List<NotificationEntity>> {
@@ -64,12 +68,33 @@ class DigestRepository(
         return database.dailySummaryDao().observeLatestByDate(storageKey)
     }
 
+    fun appSummaryStorageKey(dateRange: DateRangeSelection, packageName: String): String {
+        return "app:${dateRange.storageKey}:$packageName"
+    }
+
+    fun observeAppSummary(dateRange: DateRangeSelection, packageName: String): Flow<DailySummaryEntity?> {
+        return database.dailySummaryDao().observeLatestByDate(appSummaryStorageKey(dateRange, packageName))
+    }
+
     fun observeChatMessages(dateKey: String): Flow<List<ChatMessageEntity>> {
         return database.chatMessageDao().observeByDate(dateKey)
     }
 
     suspend fun ensureInitialized() {
         database.ensureDefaultRulesSeeded()
+        cleanupCumulativeDuplicates()
+    }
+
+    suspend fun cleanupCumulativeDuplicates(): Int {
+        val dao = database.notificationDao()
+        val allItems = dao.getAllOnce()
+        val redundantIds = NotificationParser.findRedundantCumulativeDuplicateIds(allItems)
+        if (redundantIds.isEmpty()) return 0
+        var removed = 0
+        redundantIds.chunked(200).forEach { chunk ->
+            removed += dao.deleteByIds(chunk)
+        }
+        return removed
     }
 
     suspend fun seedDemoNotifications(): Int {
@@ -146,6 +171,65 @@ class DigestRepository(
             summaryJson = PromptBuilder.encodeStructuredDigest(structured),
             providerUsed = provider.displayLabel,
             notificationCount = notifications.size,
+            createdAt = System.currentTimeMillis()
+        )
+        val insertedId = database.dailySummaryDao().insert(entity)
+        entity.copy(id = insertedId)
+    }
+
+    suspend fun generateAppSummary(
+        dateRange: DateRangeSelection,
+        packageName: String,
+        appName: String,
+        forceRefresh: Boolean = false
+    ): Result<DailySummaryEntity> = runCatching {
+        val appNotifications = database.notificationDao().getByDateRangeAndPackageOnce(
+            startDateKey = dateRange.startDateKey,
+            endDateKey = dateRange.endDateKey,
+            packageName = packageName
+        )
+        if (appNotifications.isEmpty()) {
+            throw LlmException("Không có thông báo nào của $appName trong khoảng ${dateRange.formatDisplayVietnamese()}.")
+        }
+
+        val storageKey = appSummaryStorageKey(dateRange, packageName)
+        if (!forceRefresh) {
+            val cached = database.dailySummaryDao().observeLatestByDate(storageKey).first()
+            if (cached != null && cached.notificationCount >= appNotifications.size) {
+                return@runCatching cached
+            }
+        }
+
+        val config = settingsStore.getAiConfig()
+        if (!config.isReady()) {
+            throw LlmException("Chưa cấu hình API Key / Model AI. Hãy mở Tab Cài đặt để thiết lập.")
+        }
+
+        val maskOtp = settingsStore.getMaskOtpEnabled()
+        val provider = llmFactory.create(config)
+
+        val rawResponse = provider.complete(
+            systemPrompt = PromptBuilder.buildAppSummarySystemPrompt(appName),
+            messages = listOf(
+                LlmMessage(
+                    role = "user",
+                    content = PromptBuilder.buildAppSummaryUserPrompt(
+                        appName = appName,
+                        dateRange = dateRange,
+                        notifications = appNotifications,
+                        maskOtpEnabled = maskOtp
+                    )
+                )
+            ),
+            expectJson = true
+        )
+
+        val parsed = PromptBuilder.parseAppSummary(rawResponse)
+        val entity = DailySummaryEntity(
+            dateKey = storageKey,
+            summaryJson = PromptBuilder.encodeAppSummary(parsed),
+            providerUsed = provider.displayLabel,
+            notificationCount = appNotifications.size,
             createdAt = System.currentTimeMillis()
         )
         val insertedId = database.dailySummaryDao().insert(entity)
@@ -363,5 +447,25 @@ class DigestRepository(
     fun encodeRuleItems(items: List<String>): String {
         val cleaned = items.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         return json.encodeToString(cleaned)
+    }
+
+    suspend fun saveUiThemeConfig(config: UiThemeConfig) {
+        settingsStore.saveUiThemeConfig(config)
+    }
+
+    suspend fun setAutoCheckUpdateEnabled(enabled: Boolean) {
+        settingsStore.setAutoCheckUpdateEnabled(enabled)
+    }
+
+    suspend fun getLastUpdateCheckMs(): Long = settingsStore.getLastUpdateCheckMs()
+
+    suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+        settingsStore.setLastUpdateCheckMs(timestampMs)
+    }
+
+    suspend fun getDismissedUpdateTag(): String = settingsStore.getDismissedUpdateTag()
+
+    suspend fun setDismissedUpdateTag(tag: String) {
+        settingsStore.setDismissedUpdateTag(tag)
     }
 }

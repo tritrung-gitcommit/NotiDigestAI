@@ -17,6 +17,8 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -30,7 +32,9 @@ import com.notidigest.ai.ui.screens.OnboardingScreen
 import com.notidigest.ai.ui.theme.NotiDigestTheme
 import com.notidigest.ai.ui.viewmodel.MainViewModel
 import com.notidigest.ai.ui.viewmodel.PermissionStatus
+import com.notidigest.ai.worker.AppUpdateScheduler
 import com.notidigest.ai.worker.DigestScheduler
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -38,7 +42,12 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels {
         val app = application as NotiDigestApp
-        MainViewModel.factory(applicationContext, app.repository, app.installedAppsProvider)
+        MainViewModel.factory(
+            applicationContext,
+            app.repository,
+            app.installedAppsProvider,
+            app.appUpdateManager
+        )
     }
 
     private val postNotificationPermissionLauncher = registerForActivityResult(
@@ -54,32 +63,42 @@ class MainActivity : ComponentActivity() {
         handleDeepLinkIntent(intent)
 
         setContent {
-            NotiDigestTheme {
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+            NotiDigestTheme(themeConfig = uiState.uiThemeConfig) {
                 when (uiState.onboardingCompleted) {
                     null -> {
-                        Box(
+                        Surface(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                            color = MaterialTheme.colorScheme.background
                         ) {
-                            CircularProgressIndicator()
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
                         }
                     }
 
                     false -> {
-                        OnboardingScreen(
-                            permissionStatus = uiState.permissionStatus,
-                            onOpenAppInfo = ::openAppDetailsSettings,
-                            onOpenNotificationAccess = ::openNotificationListenerSettings,
-                            onRequestPostNotifications = ::requestPostNotificationsPermission,
-                            onOpenBatterySettings = ::openBatteryOptimizationSettings,
-                            onFinish = { viewModel.completeOnboarding() },
-                            onTryWithDemoData = {
-                                viewModel.seedDemoNotifications()
-                                viewModel.completeOnboarding()
-                            }
-                        )
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {
+                            OnboardingScreen(
+                                permissionStatus = uiState.permissionStatus,
+                                onOpenAppInfo = ::openAppDetailsSettings,
+                                onOpenNotificationAccess = ::openNotificationListenerSettings,
+                                onRequestPostNotifications = ::requestPostNotificationsPermission,
+                                onOpenBatterySettings = ::openBatteryOptimizationSettings,
+                                onFinish = { viewModel.completeOnboarding() },
+                                onTryWithDemoData = {
+                                    viewModel.seedDemoNotifications()
+                                    viewModel.completeOnboarding()
+                                }
+                            )
+                        }
                     }
 
                     true -> {
@@ -91,9 +110,30 @@ class MainActivity : ComponentActivity() {
                             onSelectDateRange = viewModel::selectDateRange,
                             onSelectFilter = viewModel::selectFilter,
                             onSearchQueryChange = viewModel::updateSearchQuery,
+                            onRefreshAppSummary = viewModel::refreshSelectedAppSummary,
                             onSeedDemo = viewModel::seedDemoNotifications,
                             onClearDemo = viewModel::clearDemoNotifications,
                             onToggleMaskOtp = viewModel::setMaskOtpEnabled,
+                            onUpdateUiThemeConfig = viewModel::updateUiThemeConfig,
+                            onCheckForAppUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                            onToggleAutoCheckUpdate = viewModel::setAutoCheckUpdateEnabled,
+                            onOpenUpdateDialog = viewModel::openUpdateDialog,
+                            onCloseUpdateDialog = viewModel::closeUpdateDialog,
+                            onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                            onStartUpdateDownload = {
+                                viewModel.startUpdateDownloadAndInstall(
+                                    onLaunchApkInstaller = ::launchApkInstaller,
+                                    onRequestInstallPermission = ::openInstallUnknownAppsSettings
+                                )
+                            },
+                            onCancelUpdateDownload = viewModel::cancelUpdateDownload,
+                            onOpenInstallPermission = ::openInstallUnknownAppsSettings,
+                            onInstallReadyApk = {
+                                viewModel.installDownloadedApk(
+                                    onLaunchApkInstaller = ::launchApkInstaller,
+                                    onRequestInstallPermission = ::openInstallUnknownAppsSettings
+                                )
+                            },
                             onSaveRule = viewModel::saveHighlightRule,
                             onToggleRule = viewModel::toggleHighlightRule,
                             onDeleteRule = viewModel::deleteHighlightRule,
@@ -132,6 +172,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updatePermissionStatus()
+        viewModel.retryInstallIfPermissionJustGranted(::launchApkInstaller)
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
@@ -139,6 +180,26 @@ class MainActivity : ComponentActivity() {
             viewModel.selectToday()
             openDigestTrigger++
             intent.removeExtra(DigestScheduler.EXTRA_OPEN_DIGEST)
+        }
+        if (intent?.getBooleanExtra(AppUpdateScheduler.EXTRA_OPEN_APP_UPDATE, false) == true) {
+            viewModel.checkForAppUpdate(manual = true, openDialogIfAvailable = true)
+            intent.removeExtra(AppUpdateScheduler.EXTRA_OPEN_APP_UPDATE)
+        }
+    }
+
+    private fun openInstallUnknownAppsSettings() {
+        val app = application as NotiDigestApp
+        runCatching {
+            startActivity(app.appUpdateManager.createInstallPermissionIntent())
+        }.onFailure {
+            openAppDetailsSettings()
+        }
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        val app = application as NotiDigestApp
+        runCatching {
+            startActivity(app.appUpdateManager.createInstallApkIntent(apkFile))
         }
     }
 

@@ -6,7 +6,9 @@ import com.notidigest.ai.data.db.AppDatabase
 import com.notidigest.ai.data.demo.DemoNotificationSeeder
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.data.repository.DigestRepository
+import com.notidigest.ai.data.update.AppUpdateManager
 import com.notidigest.ai.domain.HighlightEngine
+import com.notidigest.ai.worker.AppUpdateScheduler
 import com.notidigest.ai.worker.DigestScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,8 @@ class NotiDigestApp : Application() {
         private set
     lateinit var installedAppsProvider: InstalledAppsProvider
         private set
+    lateinit var appUpdateManager: AppUpdateManager
+        private set
     lateinit var repository: DigestRepository
         private set
 
@@ -34,6 +38,7 @@ class NotiDigestApp : Application() {
         settingsStore = SettingsStore(this)
         highlightEngine = HighlightEngine()
         installedAppsProvider = InstalledAppsProvider(this)
+        appUpdateManager = AppUpdateManager(this)
         val demoSeeder = DemoNotificationSeeder(database, highlightEngine)
         repository = DigestRepository(
             database = database,
@@ -43,6 +48,7 @@ class NotiDigestApp : Application() {
         )
 
         DigestScheduler.ensureNotificationChannel(this)
+        AppUpdateScheduler.ensureUpdateNotificationChannel(this)
 
         appScope.launch {
             repository.ensureInitialized()
@@ -50,6 +56,8 @@ class NotiDigestApp : Application() {
             if (schedule.isEnabled) {
                 DigestScheduler.syncSchedules(this@NotiDigestApp, schedule)
             }
+            val autoUpdateEnabled = settingsStore.getAutoCheckUpdateEnabled()
+            AppUpdateScheduler.syncPeriodicCheck(this@NotiDigestApp, autoUpdateEnabled)
         }
     }
 }

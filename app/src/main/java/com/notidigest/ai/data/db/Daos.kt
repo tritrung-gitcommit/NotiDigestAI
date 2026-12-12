@@ -33,6 +33,36 @@ interface NotificationDao {
     )
     suspend fun getByDateRangeOnce(startDateKey: String, endDateKey: String): List<NotificationEntity>
 
+    @Query(
+        """
+        SELECT * FROM notifications
+        WHERE dateKey >= :startDateKey AND dateKey <= :endDateKey AND packageName = :packageName
+        ORDER BY timestamp DESC, id DESC
+        """
+    )
+    suspend fun getByDateRangeAndPackageOnce(
+        startDateKey: String,
+        endDateKey: String,
+        packageName: String
+    ): List<NotificationEntity>
+
+    @Query(
+        """
+        SELECT * FROM notifications
+        WHERE packageName = :packageName AND senderOrTitle = :senderOrTitle AND timestamp >= :sinceTimestamp
+        ORDER BY timestamp DESC, id DESC
+        LIMIT 1
+        """
+    )
+    suspend fun getLatestForConversation(
+        packageName: String,
+        senderOrTitle: String,
+        sinceTimestamp: Long
+    ): NotificationEntity?
+
+    @Query("DELETE FROM notifications WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>): Int
+
     @Query("SELECT * FROM notifications WHERE dateKey IN (:dateKeys) ORDER BY timestamp DESC, id DESC")
     suspend fun getByDateKeysOnce(dateKeys: List<String>): List<NotificationEntity>
 

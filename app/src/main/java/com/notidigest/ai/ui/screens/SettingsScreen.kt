@@ -39,16 +39,16 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -73,17 +73,22 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.notidigest.ai.BuildConfig
 import com.notidigest.ai.data.ai.AiConfig
 import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.prefs.SettingsStore
+import com.notidigest.ai.ui.theme.LocalExtendedColors
+import com.notidigest.ai.ui.theme.NotiSurfaceCard
+import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.ui.theme.parseColorHex
 import com.notidigest.ai.ui.viewmodel.AiTestResult
 import com.notidigest.ai.ui.viewmodel.MainUiState
@@ -91,6 +96,7 @@ import com.notidigest.ai.worker.ScheduleConfig
 
 enum class SettingsSection(val title: String) {
     MENU("Cài đặt"),
+    APPEARANCE("Giao diện & Chủ đề UI/UX"),
     PERMISSIONS("Quyền hệ thống"),
     AI_CONFIG("Cấu hình Đa Nguồn AI"),
     SCHEDULE("Lịch tự động tóm tắt"),
@@ -98,7 +104,8 @@ enum class SettingsSection(val title: String) {
     RULE_EDITOR("Chỉnh sửa luật Highlight"),
     PRIVACY("Riêng tư & App bỏ qua"),
     EXCLUDED_APPS("Danh sách ứng dụng bỏ qua"),
-    DEMO_TOOLS("Công cụ kiểm thử")
+    DEMO_TOOLS("Công cụ kiểm thử"),
+    APP_UPDATE("Cập nhật ứng dụng")
 }
 
 @Composable
@@ -116,6 +123,10 @@ fun SettingsScreen(
     onSeedDemo: () -> Unit,
     onClearDemo: () -> Unit,
     onToggleMaskOtp: (Boolean) -> Unit,
+    onUpdateUiThemeConfig: (UiThemeConfig) -> Unit,
+    onCheckForAppUpdate: () -> Unit,
+    onToggleAutoCheckUpdate: (Boolean) -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onSaveRule: (
         existingId: Long,
         name: String,
@@ -221,6 +232,13 @@ fun SettingsScreen(
                 }
 
                 when (currentSection) {
+                    SettingsSection.APPEARANCE -> {
+                        AppearanceSettingsContent(
+                            themeConfig = uiState.uiThemeConfig,
+                            onUpdateThemeConfig = onUpdateUiThemeConfig
+                        )
+                    }
+
                     SettingsSection.PERMISSIONS -> {
                         PermissionsDetailContent(
                             uiState = uiState,
@@ -293,6 +311,15 @@ fun SettingsScreen(
                         )
                     }
 
+                    SettingsSection.APP_UPDATE -> {
+                        AppUpdateSettingsContent(
+                            uiState = uiState,
+                            onCheckForUpdate = onCheckForAppUpdate,
+                            onToggleAutoCheck = onToggleAutoCheckUpdate,
+                            onOpenUpdateDialog = onOpenUpdateDialog
+                        )
+                    }
+
                     else -> Unit
                 }
 
@@ -338,6 +365,16 @@ private fun SettingsMenuHub(
         }
 
         Spacer(modifier = Modifier.height(2.dp))
+
+        SettingsMenuRow(
+            icon = Icons.Rounded.Palette,
+            iconTint = MaterialTheme.colorScheme.primary,
+            title = "Giao diện & Chủ đề UI/UX",
+            subtitle = uiState.uiThemeConfig.summarySubtitle(),
+            badgeText = uiState.uiThemeConfig.summaryBadge(),
+            badgeColor = MaterialTheme.colorScheme.primary,
+            onClick = { onSelectSection(SettingsSection.APPEARANCE) }
+        )
 
         SettingsMenuRow(
             icon = Icons.Rounded.Security,
@@ -417,6 +454,21 @@ private fun SettingsMenuHub(
             badgeColor = Color(0xFF0EA5E9),
             onClick = { onSelectSection(SettingsSection.DEMO_TOOLS) }
         )
+
+        val updateInfo = uiState.availableUpdate
+        SettingsMenuRow(
+            icon = Icons.Rounded.SystemUpdate,
+            iconTint = if (updateInfo != null) Color(0xFFEF4444) else Color(0xFF10B981),
+            title = "Cập nhật ứng dụng",
+            subtitle = if (updateInfo != null) {
+                "Có bản mới v${updateInfo.versionName} trên GitHub · Chạm để tải & cài đè"
+            } else {
+                "Phiên bản hiện tại v${BuildConfig.VERSION_NAME} · Tự động kiểm tra từ GitHub"
+            },
+            badgeText = if (updateInfo != null) "Mới v${updateInfo.versionName}" else "v${BuildConfig.VERSION_NAME}",
+            badgeColor = if (updateInfo != null) Color(0xFFEF4444) else Color(0xFF10B981),
+            onClick = { onSelectSection(SettingsSection.APP_UPDATE) }
+        )
     }
 }
 
@@ -430,17 +482,17 @@ private fun SettingsMenuRow(
     badgeColor: Color,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    val ext = LocalExtendedColors.current
+
+    NotiSurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        accentBarColor = iconTint
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = ext.cardPaddingHorizontal, vertical = ext.cardPaddingVertical + 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -448,7 +500,7 @@ private fun SettingsMenuRow(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(iconTint.copy(alpha = 0.14f)),
+                    .background(iconTint.copy(alpha = if (ext.isDark) 0.22f else 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -474,7 +526,7 @@ private fun SettingsMenuRow(
                     )
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = badgeColor.copy(alpha = 0.14f)
+                        color = badgeColor.copy(alpha = if (ext.isDark) 0.22f else 0.14f)
                     ) {
                         Text(
                             text = badgeText,
@@ -512,10 +564,11 @@ private fun PermissionsDetailContent(
 ) {
     val perms = uiState.permissionStatus
     val listenerAlive = uiState.isListenerServiceConnected
+    val ext = LocalExtendedColors.current
 
-    Card(
+    NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        showAccentBarIfNormal = false
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -523,11 +576,7 @@ private fun PermissionsDetailContent(
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (listenerAlive) {
-                    Color(0xFF10B981).copy(alpha = 0.14f)
-                } else {
-                    Color(0xFFF59E0B).copy(alpha = 0.14f)
-                },
+                color = if (listenerAlive) ext.successContainer else ext.warningContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -538,7 +587,7 @@ private fun PermissionsDetailContent(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = if (listenerAlive) Color(0xFF047857) else Color(0xFFB45309),
+                    color = if (listenerAlive) ext.successColor else ext.warningColor,
                     modifier = Modifier.padding(12.dp)
                 )
             }
@@ -650,9 +699,11 @@ private fun AiProviderConfigContent(
         }
     }
 
-    Card(
+    val ext = LocalExtendedColors.current
+
+    NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        showAccentBarIfNormal = false
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -831,7 +882,7 @@ private fun AiProviderConfigContent(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (liveModels.isNotEmpty()) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (liveModels.isNotEmpty()) ext.successColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -914,8 +965,8 @@ private fun AiProviderConfigContent(
             }
 
             testResult?.let { res ->
-                val bg = if (res.isSuccess) Color(0xFF10B981).copy(alpha = 0.14f) else MaterialTheme.colorScheme.errorContainer
-                val fg = if (res.isSuccess) Color(0xFF047857) else MaterialTheme.colorScheme.onErrorContainer
+                val bg = if (res.isSuccess) ext.successContainer else MaterialTheme.colorScheme.errorContainer
+                val fg = if (res.isSuccess) ext.successColor else MaterialTheme.colorScheme.onErrorContainer
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = bg,
@@ -945,9 +996,9 @@ private fun HighlightRulesDetailContent(
     onToggleRule: (HighlightRuleEntity, Boolean) -> Unit,
     onReEvaluateAll: () -> Unit
 ) {
-    Card(
+    NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        showAccentBarIfNormal = false
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1118,9 +1169,9 @@ private fun PrivacyDetailContent(
     onToggleMaskOtp: (Boolean) -> Unit,
     onOpenExcludedApps: () -> Unit
 ) {
-    Card(
+    NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        showAccentBarIfNormal = false
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1198,11 +1249,13 @@ private fun DemoToolsDetailContent(
     onSeedDemo: () -> Unit,
     onClearDemo: () -> Unit
 ) {
-    Card(
+    val ext = LocalExtendedColors.current
+    NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        )
+        containerColorOverride = MaterialTheme.colorScheme.primaryContainer
+            .copy(alpha = if (ext.isDark) 0.45f else 0.4f)
+            .compositeOver(ext.cardBackground),
+        showAccentBarIfNormal = false
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1305,6 +1358,7 @@ private fun ScheduleDetailContent(
     onRequestPostNotifications: () -> Unit
 ) {
     val context = LocalContext.current
+    val ext = LocalExtendedColors.current
 
     fun openTimePicker(initialHour: Int, initialMinute: Int, onPicked: (Int, Int) -> Unit) {
         TimePickerDialog(
@@ -1318,11 +1372,11 @@ private fun ScheduleDetailContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!aiReady || !postNotificationsGranted) {
-            Card(
+            NotiSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFF59E0B).copy(alpha = 0.14f)
-                )
+                containerColorOverride = ext.warningContainer,
+                borderColorOverride = ext.warningColor.copy(alpha = 0.55f),
+                showAccentBarIfNormal = false
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1364,9 +1418,9 @@ private fun ScheduleDetailContent(
             }
         }
 
-        Card(
+        NotiSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            showAccentBarIfNormal = false
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1474,11 +1528,12 @@ private fun ScheduleDetailContent(
             }
         }
 
-        Card(
+        NotiSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            )
+            containerColorOverride = MaterialTheme.colorScheme.primaryContainer
+                .copy(alpha = if (ext.isDark) 0.45f else 0.4f)
+                .compositeOver(ext.cardBackground),
+            showAccentBarIfNormal = false
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1556,6 +1611,188 @@ private fun ScheduleSlotRow(
                 enabled = masterEnabled,
                 onCheckedChange = onToggle
             )
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateSettingsContent(
+    uiState: MainUiState,
+    onCheckForUpdate: () -> Unit,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onOpenUpdateDialog: () -> Unit
+) {
+    val context = LocalContext.current
+    val ext = LocalExtendedColors.current
+    val update = uiState.availableUpdate
+    val repoUrl = "https://github.com/${BuildConfig.GITHUB_REPO_OWNER}/${BuildConfig.GITHUB_REPO_NAME}/releases"
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NotiSurfaceCard(
+            modifier = Modifier.fillMaxWidth(),
+            showAccentBarIfNormal = false
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "NotiDigest AI v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Build ${BuildConfig.VERSION_CODE} · Nguồn: GitHub Releases",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (update != null) Color(0xFFEF4444).copy(alpha = 0.16f) else ext.successContainer
+                    ) {
+                        Text(
+                            text = if (update != null) "Có v${update.versionName}" else "Ổn định",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (update != null) Color(0xFFEF4444) else ext.successColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.6f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tự động kiểm tra bản mới mỗi ngày",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Báo ngay khi có bản APK mới trên GitHub và cho phép tải cập nhật 1 chạm.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Switch(
+                        checked = uiState.autoCheckUpdateEnabled,
+                        onCheckedChange = onToggleAutoCheck
+                    )
+                }
+
+                Button(
+                    onClick = onCheckForUpdate,
+                    enabled = !uiState.isCheckingUpdate,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (uiState.isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Đang kiểm tra GitHub Releases...")
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Kiểm tra cập nhật ngay")
+                    }
+                }
+
+                uiState.updateCheckMessage?.let { msg ->
+                    val isError = msg.contains("Không thể", ignoreCase = true) ||
+                        msg.contains("lỗi", ignoreCase = true) ||
+                        msg.contains("giới hạn", ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isError) MaterialTheme.colorScheme.errorContainer else ext.successContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isError) MaterialTheme.colorScheme.onErrorContainer else ext.successColor,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Mở trang GitHub Releases")
+                }
+            }
+        }
+
+        if (update != null) {
+            NotiSurfaceCard(
+                modifier = Modifier.fillMaxWidth(),
+                highlightColor = MaterialTheme.colorScheme.primary
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "🚀 Phiên bản mới v${update.versionName} sẵn sàng",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (update.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = update.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.bodyTextColor
+                        )
+                    }
+                    Button(
+                        onClick = onOpenUpdateDialog,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Tải & Cập nhật ngay (${update.formattedSize()})")
+                    }
+                }
+            }
         }
     }
 }

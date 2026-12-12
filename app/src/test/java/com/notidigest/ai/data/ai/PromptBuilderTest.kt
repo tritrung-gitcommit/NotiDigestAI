@@ -1,5 +1,7 @@
 package com.notidigest.ai.data.ai
 
+import com.notidigest.ai.data.db.NotificationEntity
+import com.notidigest.ai.domain.DateRangeSelection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -129,5 +131,54 @@ class PromptBuilderTest {
         assertEquals(aiRaw, result.visibleMessage)
         assertNull(result.proposal)
         assertNull(result.proposalJson)
+    }
+
+    @Test
+    fun `parses AppAiSummary from JSON and falls back cleanly on plain text`() {
+        val rawJson = """
+            ```json
+            {
+              "overview": "Zalo có 2 cuộc hội thoại đáng chú ý từ Chí Hải và Sếp Minh.",
+              "keyPoints": [
+                "Chí Hải (16:43): Trao đổi về chuyện ăn chay đủ ngày.",
+                "Sếp Minh (08:25): Nhắc gửi báo cáo KPI trước 17:00."
+              ],
+              "actionItems": [
+                "Gửi báo cáo KPI cho Sếp Minh trước 17:00."
+              ]
+            }
+            ```
+        """.trimIndent()
+
+        val parsed = PromptBuilder.parseAppSummary(rawJson)
+        assertEquals(2, parsed.keyPoints.size)
+        assertEquals(1, parsed.actionItems.size)
+        assertTrue(parsed.overview.contains("Zalo"))
+
+        val fallback = PromptBuilder.parseAppSummary("Chỉ có tin nhắn trò chuyện bình thường.")
+        assertEquals("Chỉ có tin nhắn trò chuyện bình thường.", fallback.overview)
+        assertTrue(fallback.keyPoints.isEmpty())
+    }
+
+    @Test
+    fun `buildAppSummaryUserPrompt masks OTP when enabled`() {
+        val bankMsg = NotificationEntity(
+            id = 1L,
+            packageName = "com.VCB",
+            appName = "Vietcombank",
+            senderOrTitle = "Biến động số dư",
+            content = "Mã OTP xác thực của Quý khách là 482915",
+            timestamp = 1_765_532_580_000L,
+            dateKey = "2026-12-12",
+            contentHash = "h1"
+        )
+        val prompt = PromptBuilder.buildAppSummaryUserPrompt(
+            appName = "Vietcombank",
+            dateRange = DateRangeSelection.single("2026-12-12"),
+            notifications = listOf(bankMsg),
+            maskOtpEnabled = true
+        )
+        assertFalse(prompt.contains("482915"))
+        assertTrue(prompt.contains("[OTP_HIDDEN]"))
     }
 }

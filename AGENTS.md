@@ -24,7 +24,8 @@
 5. **Tích hợp sẵn công cụ test nhanh (`DemoNotificationSeeder`):**
    - Trong màn hình Cài đặt, bắt buộc có nút **"Tạo 10 thông báo mẫu tiếng Việt"** (Zalo công việc, Telegram, Messenger, Gmail, Ngân hàng có OTP, Shopee...) và nút **"Xóa dữ liệu mẫu"** để kiểm thử nhanh mọi luồng Highlight, Tóm tắt và Chat.
 
-## Quy trình làm việc
-1. Trước khi tạo hàng loạt file hoặc chỉnh sửa cấu trúc lớn, hãy trình bày **Implementation Plan** ngắn gọn để tôi duyệt.
-2. Thực hiện lần lượt từng Giai đoạn theo đúng `noti_ai_plan.md`.
-3. Sau mỗi giai đoạn, chạy kiểm tra biên dịch bằng Gradle (`gradlew.bat assembleDebug` trên Windows hoặc `./gradlew assembleDebug`) để đảm bảo 0 lỗi biên dịch, không thiếu resource và xuất được file `.apk`.
+## Quy trình làm việc & Memory Bank (Bắt buộc)
+1. **Đọc Memory Bank trước khi bắt đầu:** Ở đầu mỗi phiên làm việc hoặc trước khi khảo sát mã nguồn, bắt buộc đọc `memory-bank/activeContext.md` và `memory-bank/architecture.md` (cùng `decisions.md`, `techContext.md` khi cần) để nắm trọn bối cảnh, bản đồ file và các quyết định đã chốt mà không mất thời gian quét lại toàn bộ dự án.
+2. **Trình bày kế hoạch trước khi sửa lớn:** Trước khi tạo hàng loạt file hoặc chỉnh sửa cấu trúc lớn, hãy trình bày **Implementation Plan** ngắn gọn để tôi duyệt.
+3. **Kiểm tra biên dịch & test sau mỗi thay đổi:** Chạy kiểm tra bằng Gradle (`.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon` trên Windows) để đảm bảo 0 lỗi biên dịch, 0 cảnh báo Kotlin, toàn bộ unit test PASS và xuất được file `.apk`.
+4. **Cập nhật Memory Bank sau mỗi lần chỉnh sửa:** Trước khi báo hoàn tất bất kỳ thay đổi mã nguồn, sửa lỗi hay phát hành phiên bản nào, bắt buộc cập nhật `memory-bank/activeContext.md` và `memory-bank/changelog.md` (và cập nhật `memory-bank/architecture.md`, `memory-bank/decisions.md` nếu có thêm module hoặc quyết định kỹ thuật mới). Tuyệt đối không ghi API Key, mật khẩu keystore hay thông tin nhạy cảm vào `memory-bank/`.

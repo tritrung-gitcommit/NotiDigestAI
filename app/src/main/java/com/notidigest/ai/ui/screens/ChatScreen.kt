@@ -1,5 +1,6 @@
 package com.notidigest.ai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,8 +34,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,6 +62,8 @@ import com.notidigest.ai.data.ai.PromptBuilder
 import com.notidigest.ai.data.ai.ProposedRuleAction
 import com.notidigest.ai.data.db.ChatMessageEntity
 import com.notidigest.ai.service.NotificationParser
+import com.notidigest.ai.ui.theme.LocalExtendedColors
+import com.notidigest.ai.ui.theme.NotiSurfaceCard
 import com.notidigest.ai.ui.theme.parseColorHex
 import com.notidigest.ai.ui.viewmodel.MainUiState
 
@@ -163,11 +164,9 @@ fun ChatScreen(
 
         if (!uiState.aiConfig.isReady()) {
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
+            NotiSurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                )
+                showAccentBarIfNormal = false
             ) {
                 Row(
                     modifier = Modifier
@@ -349,6 +348,8 @@ private fun ChatMessageItem(
         PromptBuilder.parseProposedRule(message.proposedRuleJson)
     }
 
+    val ext = LocalExtendedColors.current
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
@@ -364,7 +365,12 @@ private fun ChatMessageItem(
             color = if (isUser) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                ext.cardBackground
+            },
+            border = if (isUser) {
+                null
+            } else {
+                BorderStroke(ext.cardBorderWidth, ext.cardBorder)
             },
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
@@ -411,17 +417,16 @@ private fun RuleProposalCard(
     onApply: () -> Unit,
     onUndo: () -> Unit
 ) {
+    val ext = LocalExtendedColors.current
     val isExclude = proposal.actionType.equals(ProposedRuleAction.ACTION_EXCLUDE_APP, ignoreCase = true)
     val accentColor = if (isExclude) Color(0xFF64748B) else parseColorHex(proposal.colorHex)
     val appNames = proposal.targetPackages.map { pkg ->
         appNameLookup[pkg] ?: NotificationParser.resolveKnownAppName(pkg) ?: pkg.substringAfterLast('.')
     }
 
-    Card(
+    NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(0.95f),
-        colors = CardDefaults.cardColors(
-            containerColor = accentColor.copy(alpha = 0.09f)
-        )
+        highlightColor = accentColor
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -504,14 +509,14 @@ private fun RuleProposalCard(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF10B981),
+                            tint = ext.successColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "Đã áp dụng (#$messageId)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF10B981)
+                            color = ext.successColor
                         )
                     }
                     OutlinedButton(onClick = onUndo) {

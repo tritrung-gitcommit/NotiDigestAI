@@ -1,6 +1,7 @@
 package com.notidigest.ai.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -8,7 +9,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -24,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -34,11 +38,15 @@ import com.notidigest.ai.data.ai.ChatScope
 import com.notidigest.ai.data.ai.ProposedRuleAction
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.domain.DateRangeSelection
+import com.notidigest.ai.ui.screens.AppUpdateBanner
+import com.notidigest.ai.ui.screens.AppUpdateDialog
 import com.notidigest.ai.ui.screens.ChatScreen
 import com.notidigest.ai.ui.screens.DigestScreen
 import com.notidigest.ai.ui.screens.FeedScreen
 import com.notidigest.ai.ui.screens.SettingsScreen
 import com.notidigest.ai.ui.screens.SettingsSection
+import com.notidigest.ai.ui.theme.LocalExtendedColors
+import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.ui.viewmodel.FeedFilter
 import com.notidigest.ai.ui.viewmodel.MainUiState
 import com.notidigest.ai.worker.ScheduleConfig
@@ -63,9 +71,20 @@ fun AppNav(
     onSelectDateRange: (DateRangeSelection) -> Unit,
     onSelectFilter: (FeedFilter) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onRefreshAppSummary: () -> Unit,
     onSeedDemo: () -> Unit,
     onClearDemo: () -> Unit,
     onToggleMaskOtp: (Boolean) -> Unit,
+    onUpdateUiThemeConfig: (UiThemeConfig) -> Unit,
+    onCheckForAppUpdate: () -> Unit,
+    onToggleAutoCheckUpdate: (Boolean) -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onCloseUpdateDialog: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
+    onStartUpdateDownload: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onInstallReadyApk: () -> Unit,
     onSaveRule: (
         existingId: Long,
         name: String,
@@ -128,38 +147,65 @@ fun AppNav(
         }
     }
 
+    val extColors = LocalExtendedColors.current
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar {
-                AppTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = currentRoute == tab.route,
-                        onClick = {
-                            if (tab == AppTab.SETTINGS) {
-                                settingsSection = SettingsSection.MENU
-                            }
-                            navigateToTab(tab)
-                        },
-                        icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) }
-                    )
+            Column {
+                HorizontalDivider(
+                    thickness = 0.75.dp,
+                    color = extColors.cardBorder.copy(alpha = 0.75f)
+                )
+                NavigationBar(
+                    containerColor = extColors.navBarBackground,
+                    tonalElevation = 0.dp
+                ) {
+                    AppTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                if (tab == AppTab.SETTINGS) {
+                                    settingsSection = SettingsSection.MENU
+                                }
+                                navigateToTab(tab)
+                            },
+                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) }
+                        )
+                    }
                 }
             }
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            NavHost(
-                navController = navController,
-                startDestination = AppTab.DIGEST.route
+            val pendingUpdate = uiState.availableUpdate
+            if (pendingUpdate != null && !uiState.updateBannerDismissed) {
+                AppUpdateBanner(
+                    update = pendingUpdate,
+                    onClick = onOpenUpdateDialog,
+                    onDismiss = onDismissUpdateBanner
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
             ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = AppTab.DIGEST.route
+                ) {
                 composable(AppTab.DIGEST.route) {
                     DigestScreen(
                         uiState = uiState,
+                        loadAppIcon = loadAppIcon,
                         onSelectDateRange = onSelectDateRange,
                         onGenerateDigest = onGenerateDigest,
                         onOpenFeedTab = { navigateToTab(AppTab.FEED) },
@@ -191,9 +237,15 @@ fun AppNav(
                 composable(AppTab.FEED.route) {
                     FeedScreen(
                         uiState = uiState,
+                        loadAppIcon = loadAppIcon,
                         onSelectDateRange = onSelectDateRange,
                         onSelectFilter = onSelectFilter,
                         onSearchQueryChange = onSearchQueryChange,
+                        onRefreshAppSummary = onRefreshAppSummary,
+                        onOpenAiSettings = {
+                            settingsSection = SettingsSection.AI_CONFIG
+                            navigateToTab(AppTab.SETTINGS)
+                        },
                         onSeedDemo = onSeedDemo
                     )
                 }
@@ -212,6 +264,10 @@ fun AppNav(
                         onSeedDemo = onSeedDemo,
                         onClearDemo = onClearDemo,
                         onToggleMaskOtp = onToggleMaskOtp,
+                        onUpdateUiThemeConfig = onUpdateUiThemeConfig,
+                        onCheckForAppUpdate = onCheckForAppUpdate,
+                        onToggleAutoCheckUpdate = onToggleAutoCheckUpdate,
+                        onOpenUpdateDialog = onOpenUpdateDialog,
                         onSaveRule = onSaveRule,
                         onToggleRule = onToggleRule,
                         onDeleteRule = onDeleteRule,
@@ -225,6 +281,20 @@ fun AppNav(
                     )
                 }
             }
+            }
         }
+    }
+
+    val dialogUpdate = uiState.availableUpdate
+    if (uiState.showUpdateDialog && dialogUpdate != null) {
+        AppUpdateDialog(
+            update = dialogUpdate,
+            downloadState = uiState.updateDownloadState,
+            onStartDownloadAndInstall = onStartUpdateDownload,
+            onCancelDownload = onCancelUpdateDownload,
+            onOpenInstallPermission = onOpenInstallPermission,
+            onInstallReadyApk = onInstallReadyApk,
+            onDismiss = onCloseUpdateDialog
+        )
     }
 }

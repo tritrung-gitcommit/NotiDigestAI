@@ -16,8 +16,11 @@ android {
         applicationId = "com.notidigest.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.3.0"
+        versionCode = 10
+        versionName = "1.6.0"
+
+        buildConfigField("String", "GITHUB_REPO_OWNER", "\"tritrung-gitcommit\"")
+        buildConfigField("String", "GITHUB_REPO_NAME", "\"NotiDigestAI\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
