@@ -2,6 +2,7 @@ package com.notidigest.ai.ui.navigation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -183,6 +184,7 @@ fun AppNav(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
         ) {
             val pendingUpdate = uiState.availableUpdate
             if (pendingUpdate != null && !uiState.updateBannerDismissed) {

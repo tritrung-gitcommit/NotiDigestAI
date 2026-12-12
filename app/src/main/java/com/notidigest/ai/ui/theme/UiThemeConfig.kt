@@ -44,15 +44,15 @@ enum class UiThemePreset(
         displayName = "Emerald Focus",
         shortName = "Emerald",
         description = "Xanh ngọc lục bảo êm mắt, đọc tin công việc cả ngày",
-        badge = null,
+        badge = "Êm mắt",
         previewDarkSwatches = listOf(0xFF081210, 0xFF132621, 0xFF34D399),
-        previewLightSwatches = listOf(0xFFEDF6F2, 0xFFFFFFFF, 0xFF059669)
+        previewLightSwatches = listOf(0xFFECF5F1, 0xFFFFFFFF, 0xFF059669)
     ),
     WARM_EDITORIAL(
         displayName = "Warm Editorial",
         shortName = "Giấy ấm",
         description = "Phong cách đọc tin Google News · Giảm ánh sáng xanh",
-        badge = null,
+        badge = "Đọc tin",
         previewDarkSwatches = listOf(0xFF12100E, 0xFF221E1A, 0xFFF59E0B),
         previewLightSwatches = listOf(0xFFF4EFE6, 0xFFFFFDF9, 0xFFB45309)
     );

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notidigest.ai.BuildConfig
 import com.notidigest.ai.data.ai.AiConfig
@@ -86,7 +88,9 @@ import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.prefs.SettingsStore
+import com.notidigest.ai.ui.theme.LayoutDensity
 import com.notidigest.ai.ui.theme.LocalExtendedColors
+import com.notidigest.ai.ui.theme.LocalUiThemeConfig
 import com.notidigest.ai.ui.theme.NotiSurfaceCard
 import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.ui.theme.parseColorHex
@@ -483,16 +487,21 @@ private fun SettingsMenuRow(
     onClick: () -> Unit
 ) {
     val ext = LocalExtendedColors.current
+    val isCompact = LocalUiThemeConfig.current.layoutDensity == LayoutDensity.COMPACT
+    val minRowHeight = if (isCompact) 74.dp else 84.dp
 
     NotiSurfaceCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = minRowHeight),
         onClick = onClick,
         accentBarColor = iconTint
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ext.cardPaddingHorizontal, vertical = ext.cardPaddingVertical + 2.dp),
+                .heightIn(min = minRowHeight)
+                .padding(horizontal = ext.cardPaddingHorizontal, vertical = ext.cardPaddingVertical),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -516,13 +525,17 @@ private fun SettingsMenuRow(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -533,6 +546,9 @@ private fun SettingsMenuRow(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = badgeColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -540,7 +556,9 @@ private fun SettingsMenuRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 

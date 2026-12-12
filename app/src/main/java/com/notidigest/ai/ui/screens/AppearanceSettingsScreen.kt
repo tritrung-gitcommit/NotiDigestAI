@@ -8,10 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -255,7 +258,9 @@ fun AppearanceSettingsContent(
 
             UiThemePreset.entries.chunked(2).forEach { rowPresets ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     rowPresets.forEach { preset ->
@@ -263,7 +268,9 @@ fun AppearanceSettingsContent(
                             preset = preset,
                             selected = themeConfig.preset == preset,
                             isDarkPreview = ext.isDark,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             onClick = {
                                 onUpdateThemeConfig(themeConfig.copy(preset = preset))
                             }
@@ -301,7 +308,9 @@ fun AppearanceSettingsContent(
 
             CardStyle.entries.chunked(2).forEach { rowStyles ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     rowStyles.forEach { style ->
@@ -309,7 +318,9 @@ fun AppearanceSettingsContent(
                             title = style.label,
                             subtitle = style.description,
                             selected = themeConfig.cardStyle == style,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             onClick = {
                                 onUpdateThemeConfig(themeConfig.copy(cardStyle = style))
                             }
@@ -334,7 +345,9 @@ fun AppearanceSettingsContent(
                     fontWeight = FontWeight.Bold
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ContrastLevel.entries.forEach { level ->
@@ -342,7 +355,9 @@ fun AppearanceSettingsContent(
                             title = level.label,
                             subtitle = level.description,
                             selected = themeConfig.contrastLevel == level,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             onClick = {
                                 onUpdateThemeConfig(themeConfig.copy(contrastLevel = level))
                             }
@@ -358,7 +373,9 @@ fun AppearanceSettingsContent(
                     fontWeight = FontWeight.Bold
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     LayoutDensity.entries.forEach { density ->
@@ -366,7 +383,9 @@ fun AppearanceSettingsContent(
                             title = density.label,
                             subtitle = density.description,
                             selected = themeConfig.layoutDensity == density,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             onClick = {
                                 onUpdateThemeConfig(themeConfig.copy(layoutDensity = density))
                             }
@@ -409,6 +428,7 @@ private fun ThemePresetOptionCard(
 
     Surface(
         modifier = modifier
+            .heightIn(min = 136.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -497,6 +517,7 @@ private fun OptionSelectableTile(
 
     Surface(
         modifier = modifier
+            .heightIn(min = 88.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),

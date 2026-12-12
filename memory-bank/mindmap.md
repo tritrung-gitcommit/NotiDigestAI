@@ -1,5 +1,5 @@
 ---
-title: NotiDigest AI — Memory Bank Mindmap (v1.6.0)
+title: NotiDigest AI — Memory Bank Mindmap (v1.6.1)
 markmap:
   colorFreezeLevel: 2
   initialExpandLevel: 2
@@ -7,7 +7,7 @@ markmap:
   duration: 350
 ---
 
-# ✨ NotiDigest AI (`v1.6.0` · Build 10)
+# ✨ NotiDigest AI (`v1.6.1` · Build 11)
 
 ## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
 - **Định danh ứng dụng**
@@ -92,7 +92,7 @@ markmap:
 - **`v1.3.0`** — Lịch tự động `WorkManager` + Chọn khoảng ngày + Phát hành GitHub lần đầu (`33/33 test`)
 - **`v1.4.0`** — Sửa lặp tin Zalo + Giữ tin ẩn + Chip lọc App động + Auto AI tóm tắt từng app (`38/38 test`)
 - **`v1.5.0`** — Studio Giao diện 6 mẫu Google/hiện đại + 4 kiểu thẻ + Tách nền chuẩn WCAG (`41/41 test`)
-- **`v1.6.0` (Mới nhất · Đã Release GitHub)** — Memory Bank + In-App Auto-Updater từ GitHub Releases (`45/45 test`, commit `c69a44c`)
+- **`v1.6.0`** — Memory Bank + In-App Auto-Updater từ GitHub Releases (`45/45 test`, commit `c69a44c`)
+- **`v1.6.1` (Mới nhất · Đã Release GitHub)** — Sửa khoảng trống khung Chat & bàn phím (`consumeWindowInsets`) + Đồng bộ kích thước toàn bộ khung trong Cài đặt (`45/45 test`)
 - **Trạng thái hiện tại**
-  - Đã chép `NotiDigestAI-v1.6.0.apk` lên POCO F5 Pro & công khai trên GitHub Releases
-  - Các bản `v1.6.1+` sau này chỉ cần publish Release mới → máy tự nhận thông báo cập nhật trong app
+  - Đã phát hành **GitHub Release `v1.6.1`** — máy đang cài `v1.6.0` tự động nhận cập nhật OTA ngay trong app!

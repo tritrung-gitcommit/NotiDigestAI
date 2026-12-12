@@ -1,5 +1,13 @@
 # Changelog — NotiDigest AI
 
+## `v1.6.1` (`versionCode = 11`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.1`)*
+- **Sửa khoảng trống khung Chat & bàn phím (`AppNav.kt`, `ChatScreen.kt`):** Bổ sung `.consumeWindowInsets(innerPadding)` trên container chính của `Scaffold` để loại bỏ tình trạng cộng dồn chiều cao `NavigationBar` với `imePadding()` khi bật bàn phím trên Android 15 edge-to-edge.
+- **Đồng bộ kích thước các khung trong Cài đặt (`SettingsScreen.kt`, `AppearanceSettingsScreen.kt`, `UiThemeConfig.kt`, `RuleEditorSheet.kt`):**
+  - Chuẩn hóa chiều cao tối thiểu (`84dp` Thoáng / `74dp` Gọn) và khóa tiêu đề + badge 1 dòng cho cả 8 thẻ trong `SettingsMenuHub`.
+  - Chuẩn hóa lưới 2 cột trong Cài đặt Giao diện (`IntrinsicSize.Max` + `fillMaxHeight()` + `heightIn` đồng đều, bổ sung nhãn ngắn cho đủ 6 mẫu).
+  - Đồng bộ `RuleEditorMenuRow` sang `NotiSurfaceCard` (`minHeight 78dp`).
+- **Kiểm thử & phát hành:** **45/45 unit test PASS**, 0 warning, phát hành GitHub Release `v1.6.1` hỗ trợ cập nhật OTA trực tiếp từ `v1.6.0`.
+
 ## `v1.6.0` (`versionCode = 10`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.0`)*
 - **Memory Bank dự án:** Tạo bộ 6 tài liệu trong `memory-bank/`, thêm sơ đồ tư duy tổng hợp `memory-bank/mindmap.md` (định dạng Markmap) và cập nhật quy tắc đọc/ghi bắt buộc trong `AGENTS.md`.
 - **Tự động cập nhật từ GitHub Releases (OTA):**
