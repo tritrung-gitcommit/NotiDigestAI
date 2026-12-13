@@ -1,5 +1,11 @@
 # Changelog — NotiDigest AI
 
+## `v1.7.0` (`versionCode = 14`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.7.0`)*
+- **Gộp tin nhắn cùng khung phút thành 1 ô chat (`NotificationGrouper.kt`, `FeedScreen.kt`):** Gộp hiển thị các tin cùng app + cùng người gửi/nhóm + cùng phút (`HH:mm`) theo thứ tự cũ → mới kèm badge số tin (`4 tin`), kế thừa Highlight ưu tiên cao nhất và xem đủ mốc giây trong `NotificationGroupDetailSheet`.
+- **Tối giản Menu Cài đặt (`SettingsScreen.kt`):** Bỏ chú thích dài phía dưới mỗi mục, chuẩn hóa 8 mục menu 1 dòng gọn đẹp (`62dp`/`56dp`) gồm tên mục dễ hiểu + badge trạng thái.
+- **Lịch tự động tóm tắt đa mốc giờ (`ScheduleConfig.kt`, `SettingsStore.kt`, `DigestScheduler.kt`, `SettingsScreen.kt`):** Hỗ trợ nút **`+ Thêm mốc giờ`** tối đa 8 mốc/ngày, tự sắp xếp, bật/tắt/sửa/xóa từng mốc và giữ nguyên dữ liệu lịch cũ.
+- **Kiểm thử & phát hành:** **57/57 unit test PASS** (+4 test mới), 0 warning, phát hành GitHub Release `v1.7.0`.
+
 ## `v1.6.3` (`versionCode = 13`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.3`)*
 - **Sửa lỗi mất API Key sau khi Test AI (`SecureKeyCipher.kt`, `SettingsStore.kt`, `MainViewModel.kt`):**
   - Đồng bộ hóa truy cập `AndroidKeyStore` (`keyLock`), tự tạo lại alias khi bị vô hiệu hóa trên HyperOS và thêm fallback mã hóa cục bộ AES-256-GCM (`v2:`) để không bao giờ âm thầm trả về `""`.

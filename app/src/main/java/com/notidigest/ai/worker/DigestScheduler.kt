@@ -28,6 +28,7 @@ object DigestScheduler {
 
     const val WORK_SLOT_1 = "notidigest_daily_slot_1"
     const val WORK_SLOT_2 = "notidigest_daily_slot_2"
+    const val TAG_DAILY_DIGEST_SLOT = "notidigest_daily_slot_tag"
     const val WORK_MANUAL_TEST = "notidigest_daily_manual_test"
 
     const val KEY_IS_MANUAL_TEST = "is_manual_test"
@@ -53,22 +54,20 @@ object DigestScheduler {
     fun syncSchedules(context: Context, config: ScheduleConfig) {
         val workManager = WorkManager.getInstance(context.applicationContext)
 
-        if (!config.isEnabled) {
-            workManager.cancelUniqueWork(WORK_SLOT_1)
-            workManager.cancelUniqueWork(WORK_SLOT_2)
-            return
-        }
+        // Hủy sạch các lịch cũ (cả slot động lẫn 2 tên cũ v1.3–v1.6) trước khi đồng bộ danh sách mới
+        workManager.cancelAllWorkByTag(TAG_DAILY_DIGEST_SLOT)
+        workManager.cancelUniqueWork(WORK_SLOT_1)
+        workManager.cancelUniqueWork(WORK_SLOT_2)
 
-        if (config.slot1Enabled) {
-            enqueueSlot(workManager, WORK_SLOT_1, config.slot1Hour, config.slot1Minute)
-        } else {
-            workManager.cancelUniqueWork(WORK_SLOT_1)
-        }
+        if (!config.isEnabled) return
 
-        if (config.slot2Enabled) {
-            enqueueSlot(workManager, WORK_SLOT_2, config.slot2Hour, config.slot2Minute)
-        } else {
-            workManager.cancelUniqueWork(WORK_SLOT_2)
+        config.activeSlots().forEach { slot ->
+            enqueueSlot(
+                workManager = workManager,
+                uniqueWorkName = "notidigest_daily_slot_${slot.id}",
+                hour = slot.hour,
+                minute = slot.minute
+            )
         }
     }
 
@@ -176,6 +175,7 @@ object DigestScheduler {
             .build()
 
         val request = OneTimeWorkRequestBuilder<DailyDigestWorker>()
+            .addTag(TAG_DAILY_DIGEST_SLOT)
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setInputData(inputData)
             .setConstraints(

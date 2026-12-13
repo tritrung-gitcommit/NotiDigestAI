@@ -772,7 +772,7 @@ class MainViewModel(
             repository.saveScheduleConfig(config)
             DigestScheduler.syncSchedules(appContext, config)
             snackbarMessage.value = if (config.isEnabled && config.activeSlots().isNotEmpty()) {
-                "Đã bật lịch tự động tóm tắt: ${config.activeSlotsLabel()}."
+                "Đã bật lịch tự động tóm tắt: ${config.fullActiveSlotsLabel()}."
             } else {
                 "Đã tắt lịch tự động tóm tắt."
             }

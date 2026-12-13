@@ -1,5 +1,5 @@
 ---
-title: NotiDigest AI — Memory Bank Mindmap (v1.6.3)
+title: NotiDigest AI — Memory Bank Mindmap (v1.7.0)
 markmap:
   colorFreezeLevel: 2
   initialExpandLevel: 2
@@ -7,7 +7,7 @@ markmap:
   duration: 350
 ---
 
-# ✨ NotiDigest AI (`v1.6.3` · Build 13)
+# ✨ NotiDigest AI (`v1.7.0` · Build 14)
 
 ## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
 - **Định danh ứng dụng**
@@ -36,6 +36,7 @@ markmap:
   - `DemoNotificationSeeder.kt` — Tạo / xóa 10 thông báo mẫu tiếng Việt
 - **🔥 Highlight & Nghiệp Vụ (`domain/`, `data/repository/`)**
   - `HighlightEngine.kt` — Chấm điểm offline thang 5 mức (`Rất cao → Rất thấp`) theo App, VIP sender, từ khóa + bảng màu tự chọn HSV/Hex
+  - `NotificationGrouper.kt` — Gộp tin cùng app + cùng người gửi + cùng phút (`HH:mm`) vào 1 ô chat duy nhất
   - `DateRangeSelection.kt` — *Hôm nay · Hôm qua · Từ ngày–Đến ngày*
   - `DigestRepository.kt` — Điều phối Room, AI, Highlight, dọn trùng cũ, cache tóm tắt app
 - **🤖 AI Đa Nguồn (`data/ai/`)**
@@ -45,7 +46,7 @@ markmap:
   - `PromptBuilder.kt` — Che OTP, tóm tắt JSON 4 phần, `AppAiSummary`, Chat tạo luật 1 chạm (`Áp dụng / Hoàn tác`)
   - Tự động dự phòng đa nguồn trong `DigestRepository` khi hãng chính gặp `503 High Demand` / `429`
 - **⏰ Tác Vụ Nền (`worker/`)**
-  - `DigestScheduler.kt` & `DailyDigestWorker.kt` — Hẹn 1–2 mốc tóm tắt/ngày (`12:00 · 18:30`)
+  - `DigestScheduler.kt` & `DailyDigestWorker.kt` — Lịch tự tóm tắt đa mốc giờ (tối đa 8 mốc/ngày, có nút `+ Thêm mốc giờ`)
   - `BootRescheduleReceiver.kt` — Tự đặt lại lịch sau khi khởi động lại máy
   - `AppUpdateScheduler.kt` & `AppUpdateCheckWorker.kt` — Tự kiểm tra GitHub Release mỗi 24h
 - **🚀 Tự Động Cập Nhật OTA (`data/update/`)**
@@ -82,7 +83,7 @@ markmap:
   - Gradle Wrapper `8.11.1` · `gh` CLI (`tritrung-gitcommit`) · `Node.js / npx` (Markmap)
 - **Kiểm tra & Đóng gói chuẩn**
   - Lệnh: `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon`
-  - Kiểm thử hiện tại: **53/53 unit test PASS** · `0 warning` · `apksigner verify PASS`
+  - Kiểm thử hiện tại: **57/57 unit test PASS** · `0 warning` · `apksigner verify PASS`
 - **Triển khai & Bảo mật**
   - Chép APK vào POCO F5 Pro qua Windows MTP (`Shell.Application`)
   - Git dùng email ẩn danh `tritrung-gitcommit@users.noreply.github.com`
@@ -96,6 +97,7 @@ markmap:
 - **`v1.6.0`** — Memory Bank + In-App Auto-Updater từ GitHub Releases (`45/45 test`, commit `c69a44c`)
 - **`v1.6.1`** — Sửa khoảng trống khung Chat & bàn phím (`consumeWindowInsets`) + Đồng bộ kích thước toàn bộ khung trong Cài đặt (`45/45 test`)
 - **`v1.6.2`** — Chống trùng thông báo `Mutex` + Bỏ tiền tố lặp Zalo + Bảng màu tự chọn HSV/Hex + Thang 5 mức ưu tiên (`50/50 test`)
-- **`v1.6.3` (Mới nhất · Đã Release GitHub)** — Sửa mất Key `SecureKeyCipher` + Tự retry/failover `503 High Demand` + Chuẩn hóa Groq/Ollama `/api/tags` 120s (`53/53 test`)
+- **`v1.6.3`** — Sửa mất Key `SecureKeyCipher` + Tự retry/failover `503 High Demand` + Chuẩn hóa Groq/Ollama `/api/tags` 120s (`53/53 test`)
+- **`v1.7.0` (Mới nhất · Đã Release GitHub)** — Gộp tin cùng phút thành 1 ô chat + Menu Cài đặt 1 dòng gọn + Thêm nhiều mốc giờ tóm tắt (`57/57 test`)
 - **Trạng thái hiện tại**
-  - Đã phát hành **GitHub Release `v1.6.3`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
+  - Đã phát hành **GitHub Release `v1.7.0`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!

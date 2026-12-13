@@ -37,9 +37,10 @@
 ### Tầng Đọc Thông Báo, Nghiệp Vụ & Hẹn Giờ (`service`, `domain`, `worker`)
 - `service/NotificationParser.kt` — Tách từng dòng `MessagingStyle.messages` (sửa lỗi lặp tin cộng dồn Zalo), bỏ tiền tố tên lặp ở chat 1-1, trích dòng mới khi cộng dồn, giữ nguyên tin ẩn Zalo, tạo hash SHA-256.
 - `service/AppNotificationListener.kt` — `NotificationListenerService` (`android:exported="true"`), lọc `isOngoing` & group summary rỗng, chống trùng 30 giây / 30 phút cho history stack, chấm Highlight ngay khi nhận.
-- `domain/HighlightEngine.kt` — Bộ chấm điểm luật Highlight offline theo app, VIP sender, từ khóa.
+- `domain/HighlightEngine.kt` — Bộ chấm điểm luật Highlight offline thang 5 mức theo app, VIP sender, từ khóa.
+- `domain/NotificationGrouper.kt` — Gộp các tin nhắn cùng app + cùng cuộc trò chuyện + cùng khung phút (`HH:mm`) thành 1 ô chat trên Tab Thông báo.
 - `domain/DateRangeSelection.kt` — Khoảng ngày linh hoạt (*Hôm nay / Hôm qua / Từ ngày–Đến ngày*).
-- `worker/ScheduleConfig.kt`, `DigestScheduler.kt`, `DailyDigestWorker.kt`, `BootRescheduleReceiver.kt` — Lịch tự tóm tắt 1–2 mốc/ngày bằng `WorkManager`, tự khôi phục sau khởi động lại máy.
+- `worker/ScheduleConfig.kt`, `DigestScheduler.kt`, `DailyDigestWorker.kt`, `BootRescheduleReceiver.kt` — Lịch tự tóm tắt đa mốc giờ (tối đa 8 mốc/ngày) bằng `WorkManager`, tự khôi phục sau khởi động lại máy.
 - `data/repository/DigestRepository.kt` — Trung tâm điều phối toàn bộ luồng dữ liệu, AI, Highlight, dọn trùng cũ, cache tóm tắt theo app.
 
 ### Tầng Giao Diện (`ui/theme`, `ui/viewmodel`, `ui/screens`)

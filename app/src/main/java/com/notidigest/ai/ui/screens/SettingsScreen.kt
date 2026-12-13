@@ -362,11 +362,6 @@ private fun SettingsMenuHub(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = "Chọn từng mục để mở cấu hình chi tiết",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         Spacer(modifier = Modifier.height(2.dp))
@@ -374,8 +369,7 @@ private fun SettingsMenuHub(
         SettingsMenuRow(
             icon = Icons.Rounded.Palette,
             iconTint = MaterialTheme.colorScheme.primary,
-            title = "Giao diện & Chủ đề UI/UX",
-            subtitle = uiState.uiThemeConfig.summarySubtitle(),
+            title = "Giao diện & Chủ đề",
             badgeText = uiState.uiThemeConfig.summaryBadge(),
             badgeColor = MaterialTheme.colorScheme.primary,
             onClick = { onSelectSection(SettingsSection.APPEARANCE) }
@@ -385,11 +379,6 @@ private fun SettingsMenuHub(
             icon = Icons.Rounded.Security,
             iconTint = if (grantedCount == 3) Color(0xFF10B981) else Color(0xFFEF4444),
             title = "Quyền hệ thống",
-            subtitle = if (perms.notificationAccessGranted) {
-                "Đọc thông báo đã bật · $grantedCount/3 quyền sẵn sàng"
-            } else {
-                "Chưa bật quyền đọc thông báo · Mở hướng dẫn 3 bước"
-            },
             badgeText = "$grantedCount/3",
             badgeColor = if (grantedCount == 3) Color(0xFF10B981) else Color(0xFFEF4444),
             onClick = { onSelectSection(SettingsSection.PERMISSIONS) }
@@ -398,13 +387,8 @@ private fun SettingsMenuHub(
         SettingsMenuRow(
             icon = Icons.Rounded.AutoAwesome,
             iconTint = MaterialTheme.colorScheme.primary,
-            title = "Cấu hình Đa Nguồn AI",
-            subtitle = if (aiReady) {
-                uiState.aiConfig.displayLabel()
-            } else {
-                "Chưa nhập API Key (Gemini / Groq / OpenAI / Ollama)"
-            },
-            badgeText = if (aiReady) "Sẵn sàng" else "Chưa cài",
+            title = "Nguồn AI & API Key",
+            badgeText = if (aiReady) uiState.aiConfig.providerType.shortName else "Chưa cài",
             badgeColor = if (aiReady) Color(0xFF10B981) else Color(0xFFF59E0B),
             onClick = { onSelectSection(SettingsSection.AI_CONFIG) }
         )
@@ -416,11 +400,6 @@ private fun SettingsMenuHub(
             icon = Icons.Rounded.Alarm,
             iconTint = if (scheduleOn) Color(0xFF10B981) else Color(0xFF64748B),
             title = "Lịch tự động tóm tắt",
-            subtitle = if (scheduleOn) {
-                "Tự chạy nền lúc ${schedule.activeSlotsLabel()} và đẩy thông báo gọn"
-            } else {
-                "Hẹn 1–2 mốc giờ trong ngày (mặc định 12:00 · 18:30)"
-            },
             badgeText = if (scheduleOn) schedule.activeSlotsLabel() else "Đang tắt",
             badgeColor = if (scheduleOn) Color(0xFF10B981) else Color(0xFF64748B),
             onClick = { onSelectSection(SettingsSection.SCHEDULE) }
@@ -429,9 +408,8 @@ private fun SettingsMenuHub(
         SettingsMenuRow(
             icon = Icons.Rounded.LocalFireDepartment,
             iconTint = Color(0xFFEF4444),
-            title = "Luật Highlight Offline",
-            subtitle = "$enabledRulesCount/${uiState.highlightRules.size} luật đang bật · Phân loại 0đ trên máy",
-            badgeText = "${uiState.highlightRules.size} luật",
+            title = "Luật Highlight",
+            badgeText = "$enabledRulesCount/${uiState.highlightRules.size} luật",
             badgeColor = Color(0xFFEF4444),
             onClick = { onSelectSection(SettingsSection.HIGHLIGHT_RULES) }
         )
@@ -440,8 +418,11 @@ private fun SettingsMenuHub(
             icon = Icons.Rounded.Block,
             iconTint = Color(0xFF6366F1),
             title = "Riêng tư & App bỏ qua",
-            subtitle = "Che mã OTP: ${if (uiState.maskOtpEnabled) "Bật" else "Tắt"} · Bỏ qua $excludedCount ứng dụng",
-            badgeText = if (uiState.maskOtpEnabled) "OTP ẩn" else "OTP mở",
+            badgeText = if (excludedCount > 0) {
+                "${if (uiState.maskOtpEnabled) "OTP ẩn" else "OTP mở"} · $excludedCount"
+            } else {
+                if (uiState.maskOtpEnabled) "OTP ẩn" else "OTP mở"
+            },
             badgeColor = Color(0xFF6366F1),
             onClick = { onSelectSection(SettingsSection.PRIVACY) }
         )
@@ -449,12 +430,7 @@ private fun SettingsMenuHub(
         SettingsMenuRow(
             icon = Icons.Rounded.Science,
             iconTint = Color(0xFF0EA5E9),
-            title = "Công cụ kiểm thử (Demo Seeder)",
-            subtitle = if (uiState.demoCount > 0) {
-                "Đang có ${uiState.demoCount} thông báo mẫu tiếng Việt"
-            } else {
-                "Tạo nhanh 10 thông báo mẫu để test Highlight & AI"
-            },
+            title = "Dữ liệu mẫu",
             badgeText = if (uiState.demoCount > 0) "${uiState.demoCount} mẫu" else "Trống",
             badgeColor = Color(0xFF0EA5E9),
             onClick = { onSelectSection(SettingsSection.DEMO_TOOLS) }
@@ -465,11 +441,6 @@ private fun SettingsMenuHub(
             icon = Icons.Rounded.SystemUpdate,
             iconTint = if (updateInfo != null) Color(0xFFEF4444) else Color(0xFF10B981),
             title = "Cập nhật ứng dụng",
-            subtitle = if (updateInfo != null) {
-                "Có bản mới v${updateInfo.versionName} trên GitHub · Chạm để tải & cài đè"
-            } else {
-                "Phiên bản hiện tại v${BuildConfig.VERSION_NAME} · Tự động kiểm tra từ GitHub"
-            },
             badgeText = if (updateInfo != null) "Mới v${updateInfo.versionName}" else "v${BuildConfig.VERSION_NAME}",
             badgeColor = if (updateInfo != null) Color(0xFFEF4444) else Color(0xFF10B981),
             onClick = { onSelectSection(SettingsSection.APP_UPDATE) }
@@ -482,14 +453,13 @@ private fun SettingsMenuRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,
-    subtitle: String,
     badgeText: String,
     badgeColor: Color,
     onClick: () -> Unit
 ) {
     val ext = LocalExtendedColors.current
     val isCompact = LocalUiThemeConfig.current.layoutDensity == LayoutDensity.COMPACT
-    val minRowHeight = if (isCompact) 74.dp else 84.dp
+    val minRowHeight = if (isCompact) 56.dp else 62.dp
 
     NotiSurfaceCard(
         modifier = Modifier
@@ -502,14 +472,14 @@ private fun SettingsMenuRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = minRowHeight)
-                .padding(horizontal = ext.cardPaddingHorizontal, vertical = ext.cardPaddingVertical),
+                .padding(horizontal = ext.cardPaddingHorizontal, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(iconTint.copy(alpha = if (ext.isDark) 0.22f else 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -517,49 +487,32 @@ private fun SettingsMenuRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = badgeColor.copy(alpha = if (ext.isDark) 0.22f else 0.14f)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = badgeColor.copy(alpha = if (ext.isDark) 0.22f else 0.14f)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                 )
             }
 
@@ -1521,49 +1474,62 @@ private fun ScheduleDetailContent(
 
                 HorizontalDivider()
 
-                ScheduleSlotRow(
-                    label = "Mốc giờ 1 (Buổi trưa)",
-                    timeText = scheduleConfig.slot1Formatted(),
-                    enabled = scheduleConfig.isEnabled && scheduleConfig.slot1Enabled,
-                    masterEnabled = scheduleConfig.isEnabled,
-                    onToggle = { checked ->
-                        onUpdateSchedule(scheduleConfig.copy(slot1Enabled = checked))
-                    },
-                    onPickTime = {
-                        openTimePicker(scheduleConfig.slot1Hour, scheduleConfig.slot1Minute) { h, m ->
+                val sortedSlots = scheduleConfig.slots.sortedBy { it.minuteOfDay() }
+                sortedSlots.forEachIndexed { index, slot ->
+                    if (index > 0) {
+                        HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.5f))
+                    }
+                    ScheduleSlotRow(
+                        label = "Mốc ${index + 1} (${slot.periodLabel()})",
+                        timeText = slot.formattedTime(),
+                        enabled = scheduleConfig.isEnabled && slot.enabled,
+                        masterEnabled = scheduleConfig.isEnabled,
+                        canDelete = sortedSlots.size > 1,
+                        onToggle = { checked ->
+                            onUpdateSchedule(scheduleConfig.toggleSlot(slot.id, checked))
+                        },
+                        onPickTime = {
+                            openTimePicker(slot.hour, slot.minute) { h, m ->
+                                onUpdateSchedule(scheduleConfig.updateSlotTime(slot.id, h, m))
+                            }
+                        },
+                        onDelete = {
+                            onUpdateSchedule(scheduleConfig.removeSlot(slot.id))
+                        }
+                    )
+                }
+
+                // Nút thêm mốc giờ mới tùy chọn (tối đa 8 mốc/ngày)
+                val suggestedDefaults = listOf(8 to 30, 15 to 0, 21 to 0, 10 to 0, 17 to 0, 22 to 0)
+                val nextDefault = suggestedDefaults.firstOrNull { (h, m) ->
+                    sortedSlots.none { it.hour == h && it.minute == m }
+                } ?: (20 to 0)
+
+                FilledTonalButton(
+                    onClick = {
+                        openTimePicker(nextDefault.first, nextDefault.second) { h, m ->
                             onUpdateSchedule(
-                                scheduleConfig.copy(
-                                    slot1Hour = h,
-                                    slot1Minute = m,
-                                    slot1Enabled = true
-                                )
+                                scheduleConfig.copy(isEnabled = true).addSlot(h, m)
                             )
                         }
-                    }
-                )
-
-                HorizontalDivider()
-
-                ScheduleSlotRow(
-                    label = "Mốc giờ 2 (Cuối ngày)",
-                    timeText = scheduleConfig.slot2Formatted(),
-                    enabled = scheduleConfig.isEnabled && scheduleConfig.slot2Enabled,
-                    masterEnabled = scheduleConfig.isEnabled,
-                    onToggle = { checked ->
-                        onUpdateSchedule(scheduleConfig.copy(slot2Enabled = checked))
                     },
-                    onPickTime = {
-                        openTimePicker(scheduleConfig.slot2Hour, scheduleConfig.slot2Minute) { h, m ->
-                            onUpdateSchedule(
-                                scheduleConfig.copy(
-                                    slot2Hour = h,
-                                    slot2Minute = m,
-                                    slot2Enabled = true
-                                )
-                            )
+                    enabled = scheduleConfig.canAddMoreSlots(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        if (scheduleConfig.canAddMoreSlots()) {
+                            "Thêm mốc giờ khác (${sortedSlots.size}/${ScheduleConfig.MAX_SLOTS})"
+                        } else {
+                            "Đã đạt tối đa ${ScheduleConfig.MAX_SLOTS} mốc giờ/ngày"
                         }
-                    }
-                )
+                    )
+                }
 
                 HorizontalDivider()
 
@@ -1640,8 +1606,10 @@ private fun ScheduleSlotRow(
     timeText: String,
     enabled: Boolean,
     masterEnabled: Boolean,
+    canDelete: Boolean,
     onToggle: (Boolean) -> Unit,
-    onPickTime: () -> Unit
+    onPickTime: () -> Unit,
+    onDelete: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1657,7 +1625,7 @@ private fun ScheduleSlotRow(
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = "Chạm vào giờ để đổi mốc hẹn",
+                text = "Chạm giờ để đổi",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1665,7 +1633,7 @@ private fun ScheduleSlotRow(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FilledTonalButton(
                 onClick = onPickTime,
@@ -1678,6 +1646,19 @@ private fun ScheduleSlotRow(
                 enabled = masterEnabled,
                 onCheckedChange = onToggle
             )
+            if (canDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Xóa mốc giờ",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }

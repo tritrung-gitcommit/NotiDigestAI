@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
@@ -62,6 +64,8 @@ import com.notidigest.ai.data.ai.AppAiSummary
 import com.notidigest.ai.data.db.DailySummaryEntity
 import com.notidigest.ai.data.db.NotificationEntity
 import com.notidigest.ai.domain.DateRangeSelection
+import com.notidigest.ai.domain.NotificationGrouper
+import com.notidigest.ai.domain.NotificationMinuteGroup
 import com.notidigest.ai.service.NotificationParser
 import com.notidigest.ai.ui.theme.LocalExtendedColors
 import com.notidigest.ai.ui.theme.NotiSurfaceCard
@@ -81,8 +85,11 @@ fun FeedScreen(
     onOpenAiSettings: () -> Unit,
     onSeedDemo: () -> Unit
 ) {
-    var selectedNotification by remember { mutableStateOf<NotificationEntity?>(null) }
+    var selectedGroup by remember { mutableStateOf<NotificationMinuteGroup?>(null) }
     val selectedAppFilter = uiState.selectedFilter as? FeedFilter.ByApp
+    val groupedNotifications = remember(uiState.filteredNotifications) {
+        NotificationGrouper.groupBySameMinute(uiState.filteredNotifications)
+    }
 
     Column(
         modifier = Modifier
@@ -223,26 +230,26 @@ fun FeedScreen(
                 }
 
                 items(
-                    items = uiState.filteredNotifications,
-                    key = { it.id }
-                ) { item ->
-                    NotificationItemCard(
-                        item = item,
+                    items = groupedNotifications,
+                    key = { it.groupKey }
+                ) { group ->
+                    NotificationGroupCard(
+                        group = group,
                         loadAppIcon = loadAppIcon,
-                        onClick = { selectedNotification = item }
+                        onClick = { selectedGroup = group }
                     )
                 }
             }
         }
     }
 
-    selectedNotification?.let { detail ->
+    selectedGroup?.let { detailGroup ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { selectedNotification = null },
+            onDismissRequest = { selectedGroup = null },
             sheetState = sheetState
         ) {
-            NotificationDetailSheet(item = detail)
+            NotificationGroupDetailSheet(group = detailGroup)
         }
     }
 }
@@ -473,6 +480,146 @@ private fun AppAiSummaryCard(
 }
 
 @Composable
+fun NotificationGroupCard(
+    group: NotificationMinuteGroup,
+    loadAppIcon: (suspend (String) -> ImageBitmap?)? = null,
+    onClick: () -> Unit
+) {
+    val ext = LocalExtendedColors.current
+    val item = group.latestItem
+    val isHighlighted = group.highestImportanceLevel > 0
+    val accentColor = parseColorHex(group.matchedRuleColorHex)
+    val maxPreviewLines = 6
+    val previewLines = group.combinedLines.take(maxPreviewLines)
+    val hiddenLinesCount = (group.combinedLines.size - maxPreviewLines).coerceAtLeast(0)
+
+    NotiSurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        highlightColor = if (isHighlighted) accentColor else null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = ext.cardPaddingHorizontal,
+                    vertical = ext.cardPaddingVertical
+                ),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (loadAppIcon != null) {
+                        SmallAppChipAvatar(
+                            packageName = item.packageName,
+                            appName = item.appName,
+                            loadAppIcon = loadAppIcon
+                        )
+                    }
+                    Text(
+                        text = NotificationParser.formatTimeShort(item.timestamp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = item.appName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (group.items.size > 1) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "${group.items.size} tin",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    if (group.isDemoData) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = "Mẫu",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+
+                group.matchedRuleName?.let { ruleName ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accentColor.copy(alpha = if (ext.isDark) 0.24f else 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = ruleName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = item.senderOrTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                previewLines.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ext.bodyTextColor,
+                        maxLines = if (previewLines.size == 1) 3 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (hiddenLinesCount > 0) {
+                    Text(
+                        text = "+$hiddenLinesCount dòng nữa · Chạm xem đầy đủ",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun NotificationItemCard(
     item: NotificationEntity,
     loadAppIcon: (suspend (String) -> ImageBitmap?)? = null,
@@ -583,12 +730,15 @@ fun NotificationItemCard(
 }
 
 @Composable
-private fun NotificationDetailSheet(item: NotificationEntity) {
-    val accentColor = parseColorHex(item.matchedRuleColorHex)
+private fun NotificationGroupDetailSheet(group: NotificationMinuteGroup) {
+    val item = group.latestItem
+    val ext = LocalExtendedColors.current
+    val accentColor = parseColorHex(group.matchedRuleColorHex)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -599,12 +749,16 @@ private fun NotificationDetailSheet(item: NotificationEntity) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${item.appName} · ${NotificationParser.formatTimeExact(item.timestamp)}",
+                text = if (group.items.size > 1) {
+                    "${item.appName} · ${NotificationParser.formatTimeShort(item.timestamp)} · ${group.items.size} tin"
+                } else {
+                    "${item.appName} · ${NotificationParser.formatTimeExact(item.timestamp)}"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
-            item.matchedRuleName?.let { ruleName ->
+            group.matchedRuleName?.let { ruleName ->
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -627,18 +781,41 @@ private fun NotificationDetailSheet(item: NotificationEntity) {
             fontWeight = FontWeight.Bold
         )
 
-        HorizontalDivider()
+        HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.6f))
 
-        Text(
-            text = item.content,
-            style = MaterialTheme.typography.bodyLarge
-        )
+        if (group.items.size == 1) {
+            Text(
+                text = NotificationParser.stripRedundantTitlePrefix(item.content, item.senderOrTitle),
+                style = MaterialTheme.typography.bodyLarge
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                group.items.forEachIndexed { idx, entry ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.35f))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = NotificationParser.formatTimeExact(entry.timestamp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = NotificationParser.stripRedundantTitlePrefix(entry.content, entry.senderOrTitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = "Ngày: ${item.dateKey} · Gói ứng dụng: ${item.packageName}" +
-                if (item.isDemoData) " · Dữ liệu mẫu" else "",
+                if (group.isDemoData) " · Dữ liệu mẫu" else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

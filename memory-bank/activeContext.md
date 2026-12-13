@@ -1,10 +1,10 @@
 # Active Context — NotiDigest AI
 
-- **Phiên bản mới nhất:** `v1.6.3` (`versionCode = 13`) — đã hoàn thiện & kiểm thử `53/53 unit test PASS`, `0 warning`, chữ ký Release V2+V3 hợp lệ.
-- **Bản công khai trên GitHub:** `https://github.com/tritrung-gitcommit/NotiDigestAI/releases/tag/v1.6.3`
-- **Vừa hoàn thành (`v1.6.3`):**
-  1. **Sửa triệt để lỗi mất API Key sau khi Test Groq thành công (`SecureKeyCipher.kt`, `SettingsStore.kt`, `MainViewModel.kt`):** Đồng bộ hóa khóa `AndroidKeyStore`, tự khôi phục alias khi ROM HyperOS vô hiệu hóa, bổ sung mã hóa dự phòng AES-256-GCM (`v2:`) để không bao giờ âm thầm trả về `""`, và xác minh đọc ngược DataStore ngay trong `testAiConnection`.
-  2. **Chống nghẽn Gemini `503 High Demand` & Tự dự phòng đa nguồn (`GeminiProvider.kt`, `DigestRepository.kt`):** Tự chờ 1.5s retry, tự thử model Flash dự phòng cùng hãng Gemini, và tự động chuyển dự phòng sang hãng Cloud AI khác đã nhập Key sẵn (VD: Groq) nếu vẫn `503`/`429`.
-  3. **Chuẩn hóa Groq & Ollama (`LlmModels.kt`, `OpenAiCompatibleProvider.kt`, `LlmFactory.kt`, `SettingsScreen.kt`):** Lọc model non-chat (`orpheus`, `compound`, `playai`, `embed`...) & ưu tiên `llama-3.3-70b-versatile` lên đầu, hiển thị chi tiết `serverMsg` lỗi `404`, tự chuẩn hóa URL (`/openai/v1`, `/v1`, `http://`), hỗ trợ Ollama `/api/tags`, timeout `120s`, thẻ hướng dẫn 3 bước mở LAN và sửa kẹp ưu tiên `1..5` khi lưu luật Highlight.
+- **Phiên bản mới nhất:** `v1.7.0` (`versionCode = 14`) — đã hoàn thiện & kiểm thử `57/57 unit test PASS`, `0 warning`, chữ ký Release V2+V3 hợp lệ.
+- **Bản công khai trên GitHub:** `https://github.com/tritrung-gitcommit/NotiDigestAI/releases/tag/v1.7.0`
+- **Vừa hoàn thành (`v1.7.0`):**
+  1. **Gộp tin nhắn cùng khung phút thành 1 ô chat (`NotificationGrouper.kt`, `FeedScreen.kt`):** Tự gom các tin cùng app + cùng cuộc trò chuyện + cùng phút (`HH:mm`) theo đúng thứ tự cũ → mới kèm badge số tin (`4 tin`), giữ nguyên dữ liệu gốc trong Room DB và xem đủ mốc giây (`HH:mm:ss`) khi chạm chi tiết.
+  2. **Tối giản Menu Cài đặt 1 dòng gọn đẹp (`SettingsScreen.kt`):** Bỏ chú thích dài phía dưới từng mục; cả 8 mục đồng đều chiều cao (`62dp`/`56dp`) gồm `[Icon · Tên mục dễ hiểu · Badge · >]`.
+  3. **Lịch tự động tóm tắt đa mốc giờ (`ScheduleConfig.kt`, `SettingsStore.kt`, `DigestScheduler.kt`, `SettingsScreen.kt`):** Thêm nút **`+ Thêm mốc giờ`** (tối đa 8 mốc/ngày), tự sắp xếp, bật/tắt/sửa/xóa từng mốc, tự tương thích lịch 2 mốc cũ.
 - **Lưu ý phiên kế tiếp:**
   - Luôn đọc `memory-bank/activeContext.md` + `architecture.md` đầu phiên và đồng bộ `activeContext.md`, `changelog.md`, `mindmap.md` sau mỗi lần sửa code.

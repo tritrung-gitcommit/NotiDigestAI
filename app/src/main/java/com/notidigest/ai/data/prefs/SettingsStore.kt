@@ -13,6 +13,7 @@ import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
 import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.worker.ScheduleConfig
+import com.notidigest.ai.worker.ScheduleSlot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -70,14 +71,24 @@ class SettingsStore(private val context: Context) {
     val aiConfigFlow: Flow<AiConfig> = allAiProfilesFlow.map { it.activeConfig() }
 
     val scheduleConfigFlow: Flow<ScheduleConfig> = context.settingsDataStore.data.map { prefs ->
+        val decodedSlots = ScheduleConfig.decodeSlots(prefs[KEY_SCHEDULE_SLOTS_JSON])
+        val slots = decodedSlots ?: listOf(
+            ScheduleSlot(
+                id = "slot_1",
+                hour = prefs[KEY_SCHEDULE_SLOT1_HOUR] ?: 12,
+                minute = prefs[KEY_SCHEDULE_SLOT1_MINUTE] ?: 0,
+                enabled = prefs[KEY_SCHEDULE_SLOT1_ENABLED] ?: true
+            ),
+            ScheduleSlot(
+                id = "slot_2",
+                hour = prefs[KEY_SCHEDULE_SLOT2_HOUR] ?: 18,
+                minute = prefs[KEY_SCHEDULE_SLOT2_MINUTE] ?: 30,
+                enabled = prefs[KEY_SCHEDULE_SLOT2_ENABLED] ?: true
+            )
+        )
         ScheduleConfig(
             isEnabled = prefs[KEY_SCHEDULE_ENABLED] ?: false,
-            slot1Enabled = prefs[KEY_SCHEDULE_SLOT1_ENABLED] ?: true,
-            slot1Hour = prefs[KEY_SCHEDULE_SLOT1_HOUR] ?: 12,
-            slot1Minute = prefs[KEY_SCHEDULE_SLOT1_MINUTE] ?: 0,
-            slot2Enabled = prefs[KEY_SCHEDULE_SLOT2_ENABLED] ?: true,
-            slot2Hour = prefs[KEY_SCHEDULE_SLOT2_HOUR] ?: 18,
-            slot2Minute = prefs[KEY_SCHEDULE_SLOT2_MINUTE] ?: 30,
+            slots = slots,
             onlyIfNewNotifications = prefs[KEY_SCHEDULE_ONLY_NEW] ?: true
         )
     }
@@ -183,14 +194,10 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun saveScheduleConfig(config: ScheduleConfig) {
+        val safeSlots = config.slots.ifEmpty { ScheduleConfig.DEFAULT_SLOTS }
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_SCHEDULE_ENABLED] = config.isEnabled
-            prefs[KEY_SCHEDULE_SLOT1_ENABLED] = config.slot1Enabled
-            prefs[KEY_SCHEDULE_SLOT1_HOUR] = config.slot1Hour.coerceIn(0, 23)
-            prefs[KEY_SCHEDULE_SLOT1_MINUTE] = config.slot1Minute.coerceIn(0, 59)
-            prefs[KEY_SCHEDULE_SLOT2_ENABLED] = config.slot2Enabled
-            prefs[KEY_SCHEDULE_SLOT2_HOUR] = config.slot2Hour.coerceIn(0, 23)
-            prefs[KEY_SCHEDULE_SLOT2_MINUTE] = config.slot2Minute.coerceIn(0, 59)
+            prefs[KEY_SCHEDULE_SLOTS_JSON] = ScheduleConfig.encodeSlots(safeSlots)
             prefs[KEY_SCHEDULE_ONLY_NEW] = config.onlyIfNewNotifications
         }
     }
@@ -212,6 +219,7 @@ class SettingsStore(private val context: Context) {
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
 
         private val KEY_SCHEDULE_ENABLED = booleanPreferencesKey("schedule_enabled")
+        private val KEY_SCHEDULE_SLOTS_JSON = stringPreferencesKey("schedule_slots_json")
         private val KEY_SCHEDULE_SLOT1_ENABLED = booleanPreferencesKey("schedule_slot1_enabled")
         private val KEY_SCHEDULE_SLOT1_HOUR = intPreferencesKey("schedule_slot1_hour")
         private val KEY_SCHEDULE_SLOT1_MINUTE = intPreferencesKey("schedule_slot1_minute")

@@ -2,7 +2,7 @@
 
 **Ứng dụng Android đọc toàn bộ thông báo trong ngày (kèm mốc giờ chính xác), phân loại Highlight Offline-first, Tóm tắt AI đa nguồn (tự động theo lịch hoặc theo khoảng ngày tùy chọn) và Trò chuyện trực tiếp với AI trên điện thoại.**
 
-> **[⬇️ TẢI FILE APK MỚI NHẤT (v1.6.3) TẠI ĐÂY](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest)**
+> **[⬇️ TẢI FILE APK MỚI NHẤT (v1.7.0) TẠI ĐÂY](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest)**
 
 ---
 
@@ -23,7 +23,7 @@
   - Tích hợp nút **🔄 Tải danh sách Model khả dụng từ API (`GET /models`)** để không bao giờ bị lỗi model cũ.
 - **✨ Tóm tắt AI có cấu trúc & Chọn khoảng ngày linh hoạt:** Hỗ trợ chọn nhanh **`Hôm nay`** · **`Hôm qua`** · **`📅 Chọn ngày`** (*3 ngày qua*, *7 ngày qua*, hoặc tự chọn *Từ ngày – Đến ngày*), tổng hợp thành 4 khối dễ đọc (*Nổi bật & Công việc · Việc cần làm · Theo từng App · Điểm tin theo khung giờ*).
 - **💬 Hỏi đáp AI & Tạo luật 1 chạm:** Hỏi trực tiếp về thông báo theo phạm vi (`Hôm nay` · `3 ngày` · `Chỉ Highlight`) hoặc ra lệnh bằng tiếng Việt tự nhiên (VD: *"Từ giờ tin từ Sếp Minh trên Zalo đánh dấu Công việc màu đỏ"*) để AI hiện **Thẻ xác nhận 1 chạm (`Áp dụng` / `Hoàn tác`)**.
-- **⏰ Lịch tự động tóm tắt (`WorkManager`):** Hẹn 1–2 mốc giờ trong ngày (mặc định `12:00` · `18:30`), tự khôi phục sau khi khởi động lại máy và đẩy thông báo gọn khi bản tin sẵn sàng.
+- **⏰ Lịch tự động tóm tắt (`WorkManager`):** Hỗ trợ thêm/sửa/xóa nhiều mốc giờ tùy chọn trong ngày (tối đa 8 mốc/ngày, mặc định `12:00` · `18:30`), tự khôi phục sau khi khởi động lại máy và đẩy thông báo gọn khi bản tin sẵn sàng.
 - **🧪 Công cụ test nhanh (`DemoNotificationSeeder`):** Tạo & xóa nhanh 10 thông báo mẫu tiếng Việt để trải nghiệm toàn bộ ứng dụng ngay lập tức.
 
 ---
@@ -31,7 +31,7 @@
 ## Hướng dẫn cài đặt APK trên điện thoại Android (Android 8.0 – 15)
 
 ### Bước 1: Tải và cài file `.apk`
-1. Vào trang [**Releases mới nhất**](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest) và tải file **`NotiDigestAI-v1.6.3.apk`**.
+1. Vào trang [**Releases mới nhất**](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest) và tải file **`NotiDigestAI-v1.7.0.apk`**.
    *(Từ bản `v1.6.0` trở đi, khi có phiên bản mới trên GitHub, app sẽ tự báo và hỗ trợ tải & cập nhật trực tiếp ngay trong ứng dụng.)*
 2. Mở file bằng **ứng dụng Quản lý tệp (File Manager) gốc của điện thoại** (trên Xiaomi/POCO dùng app *Quản lý tệp* màu vàng cài sẵn) → bấm **Cài đặt**.
    - Nếu máy hỏi quyền cài ứng dụng không xác định, hãy bấm **Cho phép**.
