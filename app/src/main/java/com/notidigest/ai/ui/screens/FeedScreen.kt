@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,12 +84,26 @@ fun FeedScreen(
     onSearchQueryChange: (String) -> Unit,
     onRefreshAppSummary: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    onSeedDemo: () -> Unit
+    onSeedDemo: () -> Unit,
+    onRateSample: (FeedbackTargetSample) -> Unit
 ) {
     var selectedGroup by remember { mutableStateOf<NotificationMinuteGroup?>(null) }
     val selectedAppFilter = uiState.selectedFilter as? FeedFilter.ByApp
     val groupedNotifications = remember(uiState.filteredNotifications) {
         NotificationGrouper.groupBySameMinute(uiState.filteredNotifications)
+    }
+
+    fun groupToFeedbackSample(group: NotificationMinuteGroup): FeedbackTargetSample {
+        val item = group.latestItem
+        return FeedbackTargetSample(
+            packageName = item.packageName,
+            appName = item.appName,
+            senderOrTitle = item.senderOrTitle,
+            content = group.combinedLines.joinToString("\n"),
+            sourceTab = "feed",
+            sourceLabel = "Thông báo",
+            currentPriorityLevel = group.highestImportanceLevel
+        )
     }
 
     Column(
@@ -236,7 +251,8 @@ fun FeedScreen(
                     NotificationGroupCard(
                         group = group,
                         loadAppIcon = loadAppIcon,
-                        onClick = { selectedGroup = group }
+                        onClick = { selectedGroup = group },
+                        onLongClick = { onRateSample(groupToFeedbackSample(group)) }
                     )
                 }
             }
@@ -249,7 +265,14 @@ fun FeedScreen(
             onDismissRequest = { selectedGroup = null },
             sheetState = sheetState
         ) {
-            NotificationGroupDetailSheet(group = detailGroup)
+            NotificationGroupDetailSheet(
+                group = detailGroup,
+                onRateAndTeachAi = {
+                    val sample = groupToFeedbackSample(detailGroup)
+                    selectedGroup = null
+                    onRateSample(sample)
+                }
+            )
         }
     }
 }
@@ -483,7 +506,8 @@ private fun AppAiSummaryCard(
 fun NotificationGroupCard(
     group: NotificationMinuteGroup,
     loadAppIcon: (suspend (String) -> ImageBitmap?)? = null,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     val ext = LocalExtendedColors.current
     val item = group.latestItem
@@ -496,6 +520,7 @@ fun NotificationGroupCard(
     NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
+        onLongClick = onLongClick,
         highlightColor = if (isHighlighted) accentColor else null
     ) {
         Column(
@@ -623,7 +648,8 @@ fun NotificationGroupCard(
 fun NotificationItemCard(
     item: NotificationEntity,
     loadAppIcon: (suspend (String) -> ImageBitmap?)? = null,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     val ext = LocalExtendedColors.current
     val isHighlighted = item.importanceLevel > 0
@@ -632,6 +658,7 @@ fun NotificationItemCard(
     NotiSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
+        onLongClick = onLongClick,
         highlightColor = if (isHighlighted) accentColor else null
     ) {
         Column(
@@ -730,7 +757,10 @@ fun NotificationItemCard(
 }
 
 @Composable
-private fun NotificationGroupDetailSheet(group: NotificationMinuteGroup) {
+private fun NotificationGroupDetailSheet(
+    group: NotificationMinuteGroup,
+    onRateAndTeachAi: () -> Unit
+) {
     val item = group.latestItem
     val ext = LocalExtendedColors.current
     val accentColor = parseColorHex(group.matchedRuleColorHex)
@@ -819,6 +849,19 @@ private fun NotificationGroupDetailSheet(group: NotificationMinuteGroup) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        FilledTonalButton(
+            onClick = onRateAndTeachAi,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Đánh giá mức độ & Dạy AI tạo luật")
+        }
     }
 }
 

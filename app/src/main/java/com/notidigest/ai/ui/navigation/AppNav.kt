@@ -44,6 +44,8 @@ import com.notidigest.ai.ui.screens.AppUpdateDialog
 import com.notidigest.ai.ui.screens.ChatScreen
 import com.notidigest.ai.ui.screens.DigestScreen
 import com.notidigest.ai.ui.screens.FeedScreen
+import com.notidigest.ai.ui.screens.FeedbackTargetSample
+import com.notidigest.ai.ui.screens.FeedbackTrainingSheet
 import com.notidigest.ai.ui.screens.SettingsScreen
 import com.notidigest.ai.ui.screens.SettingsSection
 import com.notidigest.ai.ui.theme.LocalExtendedColors
@@ -111,6 +113,9 @@ fun AppNav(
     onApplyProposal: (Long, ProposedRuleAction) -> Unit,
     onUndoProposal: (Long, ProposedRuleAction) -> Unit,
     onClearChatHistory: () -> Unit,
+    onSubmitUserFeedback: (FeedbackTargetSample, Int, String, Boolean) -> Unit,
+    onDeleteUserFeedback: (Long) -> Unit,
+    onClearUserFeedbacks: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onRequestPostNotifications: () -> Unit,
@@ -123,6 +128,7 @@ fun AppNav(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     var settingsSection by remember { mutableStateOf(SettingsSection.MENU) }
+    var pendingFeedbackSample by remember { mutableStateOf<FeedbackTargetSample?>(null) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
@@ -219,7 +225,8 @@ fun AppNav(
                             settingsSection = SettingsSection.SCHEDULE
                             navigateToTab(AppTab.SETTINGS)
                         },
-                        onSeedDemo = onSeedDemo
+                        onSeedDemo = onSeedDemo,
+                        onRateSample = { sample -> pendingFeedbackSample = sample }
                     )
                 }
                 composable(AppTab.CHAT.route) {
@@ -248,7 +255,8 @@ fun AppNav(
                             settingsSection = SettingsSection.AI_CONFIG
                             navigateToTab(AppTab.SETTINGS)
                         },
-                        onSeedDemo = onSeedDemo
+                        onSeedDemo = onSeedDemo,
+                        onRateSample = { sample -> pendingFeedbackSample = sample }
                     )
                 }
                 composable(AppTab.SETTINGS.route) {
@@ -279,7 +287,9 @@ fun AppNav(
                         onTestAiConnection = onTestAiConnection,
                         onFetchAvailableModels = onFetchAvailableModels,
                         onSaveScheduleConfig = onSaveScheduleConfig,
-                        onTriggerScheduledDigestNow = onTriggerScheduledDigestNow
+                        onTriggerScheduledDigestNow = onTriggerScheduledDigestNow,
+                        onDeleteUserFeedback = onDeleteUserFeedback,
+                        onClearUserFeedbacks = onClearUserFeedbacks
                     )
                 }
             }
@@ -297,6 +307,23 @@ fun AppNav(
             onOpenInstallPermission = onOpenInstallPermission,
             onInstallReadyApk = onInstallReadyApk,
             onDismiss = onCloseUpdateDialog
+        )
+    }
+
+    pendingFeedbackSample?.let { targetSample ->
+        FeedbackTrainingSheet(
+            sample = targetSample,
+            aiReady = uiState.aiConfig.isReady(),
+            onDismiss = { pendingFeedbackSample = null },
+            onSubmitToAiChat = { ratedLevel, comment ->
+                pendingFeedbackSample = null
+                onSubmitUserFeedback(targetSample, ratedLevel, comment, true)
+                navigateToTab(AppTab.CHAT)
+            },
+            onSaveFeedbackOnly = { ratedLevel, comment ->
+                pendingFeedbackSample = null
+                onSubmitUserFeedback(targetSample, ratedLevel, comment, false)
+            }
         )
     }
 }

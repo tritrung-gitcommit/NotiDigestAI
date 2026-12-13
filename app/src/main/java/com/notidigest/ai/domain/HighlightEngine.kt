@@ -47,13 +47,33 @@ enum class HighlightPriority(
         badgeColorHex = "#64748B"
     );
 
+    fun personalRuleName(): String = "$PERSONAL_RULE_PREFIX$shortLabel"
+
     companion object {
+        const val IGNORE_LEVEL = 0
         const val MIN_LEVEL = 1
         const val MAX_LEVEL = 5
+        const val PERSONAL_RULE_PREFIX = "Cá nhân · "
 
         fun fromLevel(level: Int): HighlightPriority {
             val coerced = level.coerceIn(MIN_LEVEL, MAX_LEVEL)
             return entries.firstOrNull { it.level == coerced } ?: MEDIUM
+        }
+
+        fun feedbackLevelLabel(level: Int): String = if (level <= IGNORE_LEVEL) {
+            "Không quan trọng / Bỏ qua"
+        } else {
+            fromLevel(level).label
+        }
+
+        fun feedbackShortLabel(level: Int): String = if (level <= IGNORE_LEVEL) {
+            "Không quan trọng"
+        } else {
+            fromLevel(level).shortLabel
+        }
+
+        fun isPersonalRuleName(name: String): Boolean {
+            return name.trim().startsWith(PERSONAL_RULE_PREFIX, ignoreCase = true)
         }
 
         /** Nâng cấp thang ưu tiên cũ (2=Rất cao, 1=Trung bình) lên thang 5 mức (1..5). */
@@ -160,6 +180,31 @@ class HighlightEngine {
                 }
             }
             return result
+        }
+
+        fun mergeTokensDistinct(existing: List<String>, incoming: List<String>): List<String> {
+            val viLocale = Locale.forLanguageTag("vi-VN")
+            val seen = HashSet<String>()
+            val merged = mutableListOf<String>()
+            for (raw in existing + incoming) {
+                val cleaned = raw.trim()
+                if (cleaned.isEmpty()) continue
+                val key = cleaned.lowercase(viLocale)
+                if (seen.add(key)) {
+                    merged.add(cleaned)
+                }
+            }
+            return merged
+        }
+
+        fun removeTokensCaseInsensitive(existing: List<String>, toRemove: List<String>): List<String> {
+            if (existing.isEmpty() || toRemove.isEmpty()) return existing
+            val viLocale = Locale.forLanguageTag("vi-VN")
+            val removeKeys = toRemove.mapNotNull { it.trim().takeIf(String::isNotEmpty)?.lowercase(viLocale) }.toSet()
+            if (removeKeys.isEmpty()) return existing
+            return existing.filter { item ->
+                item.trim().lowercase(viLocale) !in removeKeys
+            }
         }
     }
 }

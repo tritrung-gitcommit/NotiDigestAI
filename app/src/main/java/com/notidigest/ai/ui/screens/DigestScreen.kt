@@ -1,7 +1,9 @@
 package com.notidigest.ai.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,10 +43,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.notidigest.ai.data.ai.StructuredDailyDigest
 import com.notidigest.ai.domain.DateRangeSelection
+import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.service.NotificationParser
 import com.notidigest.ai.ui.theme.LocalExtendedColors
 import com.notidigest.ai.ui.theme.NotiSurfaceCard
@@ -59,7 +64,8 @@ fun DigestScreen(
     onOpenFeedTab: () -> Unit,
     onOpenSettingsTab: () -> Unit,
     onOpenScheduleSettings: () -> Unit,
-    onSeedDemo: () -> Unit
+    onSeedDemo: () -> Unit,
+    onRateSample: (FeedbackTargetSample) -> Unit
 ) {
     val latestSummary = uiState.latestSummary
     val parsedSummary = uiState.parsedSummary
@@ -323,7 +329,9 @@ fun DigestScreen(
                     digest = parsedSummary,
                     providerUsed = latestSummary.providerUsed,
                     createdAt = latestSummary.createdAt,
-                    notificationCount = latestSummary.notificationCount
+                    notificationCount = latestSummary.notificationCount,
+                    resolvePackageName = { appName -> resolvePackageNameFromUiState(appName, uiState) },
+                    onRateSample = onRateSample
                 )
             }
         }
@@ -382,21 +390,71 @@ fun DigestScreen(
                 NotificationItemCard(
                     item = item,
                     loadAppIcon = loadAppIcon,
-                    onClick = onOpenFeedTab
+                    onClick = onOpenFeedTab,
+                    onLongClick = {
+                        onRateSample(
+                            FeedbackTargetSample(
+                                packageName = item.packageName,
+                                appName = item.appName,
+                                senderOrTitle = item.senderOrTitle,
+                                content = item.content,
+                                sourceTab = "digest",
+                                sourceLabel = "Highlight Offline",
+                                currentPriorityLevel = item.importanceLevel
+                            )
+                        )
+                    }
                 )
             }
         }
     }
 }
 
+private fun resolvePackageNameFromUiState(appName: String, uiState: MainUiState): String {
+    val clean = appName.trim()
+    if (clean.isEmpty()) return ""
+    uiState.allNotificationsForDate.firstOrNull {
+        it.appName.equals(clean, ignoreCase = true)
+    }?.let { return it.packageName }
+    uiState.installedApps.firstOrNull {
+        it.appName.equals(clean, ignoreCase = true)
+    }?.let { return it.packageName }
+    uiState.installedApps.firstOrNull {
+        it.appName.contains(clean, ignoreCase = true) || clean.contains(it.appName, ignoreCase = true)
+    }?.let { return it.packageName }
+    return ""
+}
+
+private fun parseActionSource(source: String): Pair<String, String> {
+    val parts = source.split("·", "-", "|", limit = 2).map { it.trim() }.filter { it.isNotEmpty() }
+    return when (parts.size) {
+        0 -> "" to ""
+        1 -> parts[0] to ""
+        else -> parts[0] to parts[1]
+    }
+}
+
+private fun urgencyToPriorityLevel(urgency: String): Int = when {
+    urgency.contains("Rất cao", ignoreCase = true) || urgency.contains("Gấp", ignoreCase = true) ->
+        HighlightPriority.VERY_HIGH.level
+    urgency.contains("Cao", ignoreCase = true) -> HighlightPriority.HIGH.level
+    urgency.contains("Trung bình", ignoreCase = true) -> HighlightPriority.MEDIUM.level
+    urgency.contains("Thấp", ignoreCase = true) -> HighlightPriority.LOW.level
+    else -> HighlightPriority.HIGH.level
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StructuredDigestCards(
     digest: StructuredDailyDigest,
     providerUsed: String,
     createdAt: Long,
-    notificationCount: Int
+    notificationCount: Int,
+    resolvePackageName: (String) -> String,
+    onRateSample: (FeedbackTargetSample) -> Unit
 ) {
     val ext = LocalExtendedColors.current
+    val haptic = LocalHapticFeedback.current
     val aiBannerBg = MaterialTheme.colorScheme.primaryContainer
         .copy(alpha = if (ext.isDark) 0.56f else 0.48f)
         .compositeOver(ext.cardBackground)
@@ -451,7 +509,7 @@ private fun StructuredDigestCards(
                 }
 
                 Text(
-                    text = "Tạo bởi: $providerUsed",
+                    text = "Tạo bởi: $providerUsed · Nhấn giữ từng mục bên dưới để đánh giá & dạy AI tạo luật",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -490,7 +548,30 @@ private fun StructuredDigestCards(
                         if (index > 0) {
                             HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.65f))
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onRateSample(
+                                            FeedbackTargetSample(
+                                                packageName = resolvePackageName(item.appName),
+                                                appName = item.appName,
+                                                senderOrTitle = item.sender,
+                                                content = item.summary,
+                                                sourceTab = "digest",
+                                                sourceLabel = "Tóm tắt AI",
+                                                currentPriorityLevel = urgencyToPriorityLevel(item.urgency)
+                                            )
+                                        )
+                                    }
+                                )
+                                .padding(vertical = 3.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -567,7 +648,31 @@ private fun StructuredDigestCards(
                         if (index > 0) {
                             HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.45f))
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val (appPart, senderPart) = parseActionSource(action.source)
+                                        onRateSample(
+                                            FeedbackTargetSample(
+                                                packageName = resolvePackageName(appPart),
+                                                appName = appPart,
+                                                senderOrTitle = senderPart.ifBlank { action.source },
+                                                content = action.task,
+                                                sourceTab = "digest",
+                                                sourceLabel = "Việc cần làm AI",
+                                                currentPriorityLevel = HighlightPriority.HIGH.level
+                                            )
+                                        )
+                                    }
+                                )
+                                .padding(vertical = 3.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = "• ${action.task}",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -622,7 +727,30 @@ private fun StructuredDigestCards(
                         if (idx > 0) {
                             HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.65f))
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onRateSample(
+                                            FeedbackTargetSample(
+                                                packageName = resolvePackageName(group.appName),
+                                                appName = group.appName,
+                                                senderOrTitle = group.appName,
+                                                content = group.summary,
+                                                sourceTab = "digest",
+                                                sourceLabel = "Tóm tắt theo App",
+                                                currentPriorityLevel = HighlightPriority.MEDIUM.level
+                                            )
+                                        )
+                                    }
+                                )
+                                .padding(vertical = 3.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Text(
                                 text = if (group.count > 0) {
                                     "${group.appName} (${group.count} tin)"

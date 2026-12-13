@@ -1,7 +1,9 @@
 package com.notidigest.ai.ui.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,8 +19,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 
 /**
@@ -28,10 +33,12 @@ import androidx.compose.ui.unit.dp
  * - Độ tương phản (Tiêu chuẩn / Tương phản cao) & bo góc theo mật độ.
  * - Hiệu ứng nổi bật riêng cho thông báo Highlight (viền màu + nền pha sáng + vạch dọc trái).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotiSurfaceCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     highlightColor: Color? = null,
     accentBarColor: Color? = null,
     containerColorOverride: Color? = null,
@@ -125,7 +132,26 @@ fun NotiSurfaceCard(
         }
     }
 
-    if (onClick != null) {
+    val haptic = LocalHapticFeedback.current
+
+    if (onLongClick != null) {
+        Card(
+            modifier = modifier
+                .clip(shape)
+                .combinedClickable(
+                    onClick = { onClick?.invoke() },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    }
+                ),
+            shape = shape,
+            colors = cardColors,
+            border = resolvedBorder,
+            elevation = cardElevation,
+            content = innerBody
+        )
+    } else if (onClick != null) {
         Card(
             onClick = onClick,
             modifier = modifier,

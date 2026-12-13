@@ -64,3 +64,19 @@ data class ChatMessageEntity(
     val isRuleApplied: Boolean = false,
     val createdAt: Long
 )
+
+@Entity(
+    tableName = "user_feedback",
+    indices = [Index(value = ["createdAt"])]
+)
+data class UserFeedbackEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val packageName: String,
+    val appName: String,
+    val senderOrTitle: String,
+    val sampleContent: String,
+    val ratedLevel: Int, // 0 = Không quan trọng/Bỏ qua, 1..5 = HighlightPriority
+    val userComment: String = "",
+    val sourceTab: String = "feed", // "feed" | "digest"
+    val createdAt: Long
+)

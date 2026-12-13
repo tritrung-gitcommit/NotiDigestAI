@@ -1,5 +1,17 @@
 # Changelog — NotiDigest AI
 
+## `v1.8.0` (`versionCode = 15`) — 2026-12-14 *(Đã phát hành GitHub Release `v1.8.0`)*
+- **Nhấn giữ (đè chọn) mẫu tin để Đánh giá & Dạy AI học (`FeedbackTrainingSheet.kt`, `AppSurfaceCard.kt`, `DigestScreen.kt`, `FeedScreen.kt`):**
+  - Bổ sung `onLongClick` kèm phản hồi rung nhẹ trên `NotiSurfaceCard` và từng mục trong bản tin AI (*Nổi bật*, *Việc cần làm*, *Tóm tắt theo App*, *Highlight Offline*) lẫn ô tin trong Tab Thông báo (kèm nút đánh giá trong `NotificationGroupDetailSheet`).
+  - Chọn 6 mức quan trọng (`Rất cao → Rất thấp` + `Không quan trọng / Bỏ qua`) + ô nhập comment cá nhân + 4 chip điền nhanh 1 chạm + 2 chế độ: **Đẩy vào Hỏi AI & Tạo luật** hoặc **Chỉ lưu để AI học**.
+- **Bộ Luật Cá Nhân tự gom theo 5 mức ưu tiên (`HighlightEngine.kt`, `DigestRepository.kt`, `ChatScreen.kt`, `SettingsScreen.kt`):**
+  - Tự động gom đề xuất AI theo chuẩn `Cá nhân · Rất cao` → `Cá nhân · Rất thấp` (tối đa 5 luật gọn gàng, vẫn tôn trọng tên nhóm riêng khi người dùng chỉ định).
+  - Tự gộp chống trùng vào luật cùng tên, tự chuyển mức người gửi VIP giữa các bucket `Cá nhân · *` khi đánh giá lại, lưu `RuleApplySnapshot` để **Hoàn tác** chuẩn xác 100%, hiển thị mức ưu tiên & trạng thái gộp trên `RuleProposalCard`.
+- **Trí nhớ học cá nhân bền vững (`Entities.kt`, `Daos.kt`, `AppDatabase.kt`, `PromptBuilder.kt`, `SettingsScreen.kt`):**
+  - Thêm bảng Room `user_feedback` (`version = 2` kèm `MIGRATION_1_2` giữ nguyên 100% dữ liệu cũ khi cập nhật OTA).
+  - Tự tiêm tối đa 20 đánh giá gần nhất (đã che OTP) vào Prompt **Tóm tắt ngày**, **Tóm tắt theo App** và **Hỏi AI**; bổ sung phần quản lý **Bộ Luật Cá Nhân** & **Đánh giá đã dạy AI** trong *Cài đặt → Luật Highlight Offline*.
+- **Kiểm thử & phát hành:** **62/62 unit test PASS** (+5 test `UserFeedbackLearningTest`), 0 warning, phát hành GitHub Release `v1.8.0`.
+
 ## `v1.7.0` (`versionCode = 14`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.7.0`)*
 - **Gộp tin nhắn cùng khung phút thành 1 ô chat (`NotificationGrouper.kt`, `FeedScreen.kt`):** Gộp hiển thị các tin cùng app + cùng người gửi/nhóm + cùng phút (`HH:mm`) theo thứ tự cũ → mới kèm badge số tin (`4 tin`), kế thừa Highlight ưu tiên cao nhất và xem đủ mốc giây trong `NotificationGroupDetailSheet`.
 - **Tối giản Menu Cài đặt (`SettingsScreen.kt`):** Bỏ chú thích dài phía dưới mỗi mục, chuẩn hóa 8 mục menu 1 dòng gọn đẹp (`62dp`/`56dp`) gồm tên mục dễ hiểu + badge trạng thái.

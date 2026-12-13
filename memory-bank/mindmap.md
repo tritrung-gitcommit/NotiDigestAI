@@ -1,5 +1,5 @@
 ---
-title: NotiDigest AI — Memory Bank Mindmap (v1.7.0)
+title: NotiDigest AI — Memory Bank Mindmap (v1.8.0)
 markmap:
   colorFreezeLevel: 2
   initialExpandLevel: 2
@@ -7,7 +7,7 @@ markmap:
   duration: 350
 ---
 
-# ✨ NotiDigest AI (`v1.7.0` · Build 14)
+# ✨ NotiDigest AI (`v1.8.0` · Build 15)
 
 ## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
 - **Định danh ứng dụng**
@@ -30,12 +30,12 @@ markmap:
   - `AppNotificationListener.kt` — `NotificationListenerService` (`exported=true`), khóa `Mutex` tuần tự diệt race condition, lọc `isOngoing` & group summary rỗng, chống trùng 2 phút / 30 phút cho history stack
   - `NotificationParser.kt` — `parseAll` tách `MessagingStyle`, `stripRedundantTitlePrefix` bỏ lặp tên nhóm/người gửi, `extractIncrementalNewLines`, `findRedundantCumulativeDuplicateIds`
 - **💾 Dữ Liệu Cục Bộ (`data/db/`, `data/prefs/`, `data/apps/`)**
-  - `Entities.kt` & `Daos.kt` & `AppDatabase.kt` — 4 bảng Room: `notifications`, `highlight_rules`, `daily_summaries` (gồm cache app `app:{storageKey}:{pkg}`), `chat_messages`
+  - `Entities.kt` & `Daos.kt` & `AppDatabase.kt` — 5 bảng Room (`v2`, `MIGRATION_1_2`): `notifications`, `highlight_rules`, `daily_summaries`, `chat_messages`, `user_feedback` (trí nhớ đánh giá dạy AI)
   - `SettingsStore.kt` & `SecureKeyCipher.kt` — DataStore Preferences + mã hóa AES-256-GCM
   - `InstalledAppsProvider.kt` — 100% app thật trên máy + `LruCache` avatar
   - `DemoNotificationSeeder.kt` — Tạo / xóa 10 thông báo mẫu tiếng Việt
 - **🔥 Highlight & Nghiệp Vụ (`domain/`, `data/repository/`)**
-  - `HighlightEngine.kt` — Chấm điểm offline thang 5 mức (`Rất cao → Rất thấp`) theo App, VIP sender, từ khóa + bảng màu tự chọn HSV/Hex
+  - `HighlightEngine.kt` — Chấm điểm offline thang 5 mức (`Rất cao → Rất thấp`), **Bộ Luật Cá Nhân** tự gom (`Cá nhân · <Mức>`) & bảng màu tự chọn HSV/Hex
   - `NotificationGrouper.kt` — Gộp tin cùng app + cùng người gửi + cùng phút (`HH:mm`) vào 1 ô chat duy nhất
   - `DateRangeSelection.kt` — *Hôm nay · Hôm qua · Từ ngày–Đến ngày*
   - `DigestRepository.kt` — Điều phối Room, AI, Highlight, dọn trùng cũ, cache tóm tắt app
@@ -43,7 +43,7 @@ markmap:
   - `LlmProvider.kt` & `LlmFactory.kt` — Interface chuẩn + `readTimeout = 120s` riêng cho Ollama
   - `GeminiProvider.kt` — Google Gemini (`gemini-3.5-flash-lite` mặc định + tự retry 503 & fallback model Flash + `GET /models`)
   - `OpenAiCompatibleProvider.kt` — Groq · OpenAI · OpenRouter · Ollama (`/v1` + `/api/tags` + lọc model non-chat + chuẩn hóa URL)
-  - `PromptBuilder.kt` — Che OTP, tóm tắt JSON 4 phần, `AppAiSummary`, Chat tạo luật 1 chạm (`Áp dụng / Hoàn tác`)
+  - `PromptBuilder.kt` — Che OTP, tóm tắt JSON 4 phần, `AppAiSummary`, tiêm bộ nhớ `user_feedback`, Chat tạo/gộp luật 1 chạm (`Áp dụng / Hoàn tác`)
   - Tự động dự phòng đa nguồn trong `DigestRepository` khi hãng chính gặp `503 High Demand` / `429`
 - **⏰ Tác Vụ Nền (`worker/`)**
   - `DigestScheduler.kt` & `DailyDigestWorker.kt` — Lịch tự tóm tắt đa mốc giờ (tối đa 8 mốc/ngày, có nút `+ Thêm mốc giờ`)
@@ -55,9 +55,10 @@ markmap:
 - **🎨 Giao Diện 4 Tab & Studio UI/UX (`ui/`)**
   - `MainActivity.kt` & `AppNav.kt` — Điều hướng 4 tab, Banner cập nhật nổi, deep-link thông báo
   - `Theme.kt`, `UiThemeConfig.kt`, `AppSurfaceCard.kt` — 6 mẫu UI/UX + 4 kiểu thẻ + `NotiSurfaceCard` chuẩn WCAG
-  - `DigestScreen.kt` — Tab 1: Tóm tắt AI 4 phần + Highlight + Chọn ngày
-  - `ChatScreen.kt` — Tab 2: Hỏi AI + Thẻ đề xuất luật 1 chạm
-  - `FeedScreen.kt` — Tab 3: Dòng thông báo + Chip lọc App động có Avatar + `AppAiSummaryCard`
+  - `DigestScreen.kt` — Tab 1: Tóm tắt AI 4 phần + Highlight + Chọn ngày + Nhấn giữ đánh giá dạy AI
+  - `ChatScreen.kt` — Tab 2: Hỏi AI + Thẻ đề xuất luật 1 chạm (hiển thị mức ưu tiên & trạng thái tự gộp)
+  - `FeedScreen.kt` — Tab 3: Dòng thông báo gộp cùng phút + Chip lọc App động + `AppAiSummaryCard` + Nhấn giữ đánh giá dạy AI
+  - `FeedbackTrainingSheet.kt` — Bảng chọn 6 mức quan trọng + Comment cá nhân → lưu trí nhớ AI & đẩy sang Tab Hỏi AI
   - `SettingsScreen.kt` — Tab 4: Menu gọn mở trang con toàn màn hình
     - `AppearanceSettingsScreen.kt` — Studio 6 mẫu UI/UX có Xem trước trực tiếp
     - `AppUpdateDialog.kt` — Hộp thoại Changelog + tiến trình tải & cài đặt
@@ -83,7 +84,7 @@ markmap:
   - Gradle Wrapper `8.11.1` · `gh` CLI (`tritrung-gitcommit`) · `Node.js / npx` (Markmap)
 - **Kiểm tra & Đóng gói chuẩn**
   - Lệnh: `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon`
-  - Kiểm thử hiện tại: **57/57 unit test PASS** · `0 warning` · `apksigner verify PASS`
+  - Kiểm thử hiện tại: **62/62 unit test PASS** · `0 warning` · `apksigner verify PASS`
 - **Triển khai & Bảo mật**
   - Chép APK vào POCO F5 Pro qua Windows MTP (`Shell.Application`)
   - Git dùng email ẩn danh `tritrung-gitcommit@users.noreply.github.com`
@@ -98,6 +99,7 @@ markmap:
 - **`v1.6.1`** — Sửa khoảng trống khung Chat & bàn phím (`consumeWindowInsets`) + Đồng bộ kích thước toàn bộ khung trong Cài đặt (`45/45 test`)
 - **`v1.6.2`** — Chống trùng thông báo `Mutex` + Bỏ tiền tố lặp Zalo + Bảng màu tự chọn HSV/Hex + Thang 5 mức ưu tiên (`50/50 test`)
 - **`v1.6.3`** — Sửa mất Key `SecureKeyCipher` + Tự retry/failover `503 High Demand` + Chuẩn hóa Groq/Ollama `/api/tags` 120s (`53/53 test`)
-- **`v1.7.0` (Mới nhất · Đã Release GitHub)** — Gộp tin cùng phút thành 1 ô chat + Menu Cài đặt 1 dòng gọn + Thêm nhiều mốc giờ tóm tắt (`57/57 test`)
+- **`v1.7.0`** — Gộp tin cùng phút thành 1 ô chat + Menu Cài đặt 1 dòng gọn + Thêm nhiều mốc giờ tóm tắt (`57/57 test`)
+- **`v1.8.0` (Mới nhất · Đã Release GitHub)** — Nhấn giữ đánh giá mẫu tin + AI học từ đánh giá & comment + Tự gom vào Bộ Luật Cá Nhân theo 5 mức ưu tiên (`62/62 test`)
 - **Trạng thái hiện tại**
-  - Đã phát hành **GitHub Release `v1.7.0`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
+  - Đã phát hành **GitHub Release `v1.8.0`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!

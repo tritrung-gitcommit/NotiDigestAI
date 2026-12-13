@@ -20,8 +20,10 @@ import com.notidigest.ai.data.db.ChatMessageEntity
 import com.notidigest.ai.data.db.DailySummaryEntity
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.db.NotificationEntity
+import com.notidigest.ai.data.db.UserFeedbackEntity
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.data.repository.DigestRepository
+import com.notidigest.ai.data.repository.RuleApplySnapshot
 import com.notidigest.ai.data.update.AppUpdateInfo
 import com.notidigest.ai.data.update.AppUpdateManager
 import com.notidigest.ai.data.update.UpdateDownloadState
@@ -29,6 +31,7 @@ import com.notidigest.ai.domain.DateRangeSelection
 import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.service.AppNotificationListener
 import com.notidigest.ai.service.NotificationParser
+import com.notidigest.ai.ui.screens.FeedbackTargetSample
 import com.notidigest.ai.ui.theme.UiThemeConfig
 import com.notidigest.ai.worker.AppUpdateScheduler
 import com.notidigest.ai.worker.DigestScheduler
@@ -83,6 +86,7 @@ data class MainUiState(
     val filteredNotifications: List<NotificationEntity> = emptyList(),
     val highlightNotifications: List<NotificationEntity> = emptyList(),
     val highlightRules: List<HighlightRuleEntity> = emptyList(),
+    val userFeedbacks: List<UserFeedbackEntity> = emptyList(),
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val excludedPackages: Set<String> = SettingsStore.DEFAULT_EXCLUDED_PACKAGES,
     val demoCount: Int = 0,
@@ -158,7 +162,7 @@ class MainViewModel(
     private val updateCheckMessage = MutableStateFlow<String?>(null)
     private val updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
 
-    private val createdRuleIdsByMessageId = mutableMapOf<Long, Long>()
+    private val appliedRuleSnapshotsByMessageId = mutableMapOf<Long, RuleApplySnapshot>()
     private var autoAppSummaryJob: Job? = null
     private var updateDownloadJob: Job? = null
     private var lastForegroundDedupMs: Long = 0L
@@ -195,9 +199,10 @@ class MainViewModel(
         selectedDateRange,
         selectedFilter,
         searchQuery,
-        notificationsForDate
-    ) { range, filter, query, notifications ->
-        FilterBundle(range, filter, query, notifications)
+        notificationsForDate,
+        repository.observeUserFeedbacks(50)
+    ) { range, filter, query, notifications, feedbacks ->
+        FilterBundle(range, filter, query, notifications, feedbacks)
     }
 
     private val settingsFlow = combine(
@@ -321,6 +326,7 @@ class MainViewModel(
             filteredNotifications = filtered,
             highlightNotifications = highlights,
             highlightRules = settingsBundle.rules,
+            userFeedbacks = filterBundle.userFeedbacks,
             installedApps = deviceBundle.apps,
             excludedPackages = settingsBundle.excludedPackages,
             demoCount = settingsBundle.demoCount,
@@ -812,30 +818,113 @@ class MainViewModel(
         }
     }
 
+    fun submitUserFeedback(
+        sample: FeedbackTargetSample,
+        ratedLevel: Int,
+        comment: String,
+        sendToAiChat: Boolean
+    ) {
+        val dateKey = selectedDateRange.value.endDateKey
+        val scope = chatScope.value
+        val coercedLevel = ratedLevel.coerceIn(
+            HighlightPriority.IGNORE_LEVEL,
+            HighlightPriority.MAX_LEVEL
+        )
+        val cleanComment = comment.trim()
+
+        viewModelScope.launch {
+            repository.saveUserFeedback(
+                UserFeedbackEntity(
+                    packageName = sample.packageName,
+                    appName = sample.appName,
+                    senderOrTitle = sample.senderOrTitle,
+                    sampleContent = sample.content.take(500),
+                    ratedLevel = coercedLevel,
+                    userComment = cleanComment,
+                    sourceTab = sample.sourceTab,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+
+            val levelLabel = HighlightPriority.feedbackShortLabel(coercedLevel)
+            if (!sendToAiChat) {
+                snackbarMessage.value = "Đã lưu đánh giá \"$levelLabel\" để AI học cho các lần tóm tắt sau."
+                return@launch
+            }
+
+            val aiReady = repository.getAiConfig().isReady()
+            if (!aiReady) {
+                snackbarMessage.value = "Đã lưu đánh giá \"$levelLabel\". Hãy cấu hình API Key AI để AI đề xuất luật qua Chat."
+                return@launch
+            }
+
+            val maskOtp = uiState.value.maskOtpEnabled
+            val trainingPrompt = PromptBuilder.buildFeedbackTrainingChatMessage(
+                appName = sample.appName,
+                packageName = sample.packageName,
+                senderOrTitle = sample.senderOrTitle,
+                sampleContent = sample.content,
+                ratedLevel = coercedLevel,
+                userComment = cleanComment,
+                sourceLabel = sample.sourceLabel,
+                maskOtpEnabled = maskOtp
+            )
+
+            isSendingChat.value = true
+            chatError.value = null
+            val result = repository.sendChatMessage(
+                dateKey = dateKey,
+                scope = scope,
+                userText = trainingPrompt
+            )
+            result.onFailure { err ->
+                chatError.value = err.message ?: "Không thể gửi yêu cầu dạy AI."
+            }
+            isSendingChat.value = false
+        }
+    }
+
+    fun deleteUserFeedback(id: Long) {
+        viewModelScope.launch {
+            repository.deleteUserFeedback(id)
+            snackbarMessage.value = "Đã xóa mục đánh giá khỏi trí nhớ AI."
+        }
+    }
+
+    fun clearUserFeedbacks() {
+        viewModelScope.launch {
+            repository.clearUserFeedbacks()
+            snackbarMessage.value = "Đã xóa toàn bộ đánh giá đã dạy AI."
+        }
+    }
+
     fun applyProposedRule(messageId: Long, proposal: ProposedRuleAction) {
         viewModelScope.launch {
-            val (createdId, summary) = repository.applyProposedRule(messageId, proposal)
-            if (createdId != null) {
-                createdRuleIdsByMessageId[messageId] = createdId
+            val (snapshot, summary) = repository.applyProposedRule(messageId, proposal)
+            if (snapshot != null) {
+                appliedRuleSnapshotsByMessageId[messageId] = snapshot
             }
             snackbarMessage.value = if (proposal.actionType == ProposedRuleAction.ACTION_EXCLUDE_APP) {
                 "Đã thêm ứng dụng vào danh sách bỏ qua."
             } else {
                 val hl = summary?.totalHighlighted ?: 0
-                "Đã áp dụng luật \"${proposal.name}\" và quét lại ($hl mục Highlight)."
+                val ruleName = snapshot?.appliedRuleName?.ifBlank { proposal.name } ?: proposal.name
+                val verb = if (snapshot?.wasMerged == true) "Đã gộp vào luật" else "Đã lưu luật"
+                "$verb \"$ruleName\" và quét lại ($hl mục Highlight)."
             }
         }
     }
 
     fun undoProposedRule(messageId: Long, proposal: ProposedRuleAction) {
         viewModelScope.launch {
-            val createdId = createdRuleIdsByMessageId.remove(messageId)
-            val summary = repository.undoProposedRule(messageId, proposal, createdId)
+            val snapshot = appliedRuleSnapshotsByMessageId.remove(messageId)
+            val summary = repository.undoProposedRule(messageId, proposal, snapshot)
             snackbarMessage.value = if (proposal.actionType == ProposedRuleAction.ACTION_EXCLUDE_APP) {
                 "Đã hoàn tác danh sách ứng dụng bỏ qua."
             } else {
                 val hl = summary?.totalHighlighted ?: 0
-                "Đã hoàn tác luật \"${proposal.name}\" (còn $hl mục Highlight)."
+                val ruleName = snapshot?.appliedRuleName?.ifBlank { proposal.name } ?: proposal.name
+                "Đã hoàn tác luật \"$ruleName\" (còn $hl mục Highlight)."
             }
         }
     }
@@ -983,7 +1072,8 @@ class MainViewModel(
         val dateRange: DateRangeSelection,
         val filter: FeedFilter,
         val query: String,
-        val notifications: List<NotificationEntity>
+        val notifications: List<NotificationEntity>,
+        val userFeedbacks: List<UserFeedbackEntity>
     )
 
     private data class SettingsBundle(

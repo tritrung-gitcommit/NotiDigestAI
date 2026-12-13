@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.notidigest.ai.domain.HighlightPriority
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -15,9 +17,10 @@ import kotlinx.serialization.json.Json
         NotificationEntity::class,
         HighlightRuleEntity::class,
         DailySummaryEntity::class,
-        ChatMessageEntity::class
+        ChatMessageEntity::class,
+        UserFeedbackEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun highlightRuleDao(): HighlightRuleDao
     abstract fun dailySummaryDao(): DailySummaryDao
     abstract fun chatMessageDao(): ChatMessageDao
+    abstract fun userFeedbackDao(): UserFeedbackDao
 
     suspend fun ensureDefaultRulesSeeded() {
         seedMutex.withLock {
@@ -42,13 +46,39 @@ abstract class AppDatabase : RoomDatabase() {
         private val seedMutex = Mutex()
         private val json = Json { ignoreUnknownKeys = true }
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `user_feedback` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `appName` TEXT NOT NULL,
+                        `senderOrTitle` TEXT NOT NULL,
+                        `sampleContent` TEXT NOT NULL,
+                        `ratedLevel` INTEGER NOT NULL,
+                        `userComment` TEXT NOT NULL,
+                        `sourceTab` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_user_feedback_createdAt` ON `user_feedback` (`createdAt`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "notidigest.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
 

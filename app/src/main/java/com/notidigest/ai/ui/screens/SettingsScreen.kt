@@ -87,6 +87,7 @@ import com.notidigest.ai.data.ai.AiConfig
 import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
 import com.notidigest.ai.data.db.HighlightRuleEntity
+import com.notidigest.ai.data.db.UserFeedbackEntity
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.ui.theme.LayoutDensity
@@ -150,7 +151,9 @@ fun SettingsScreen(
     onTestAiConnection: (AiConfig) -> Unit,
     onFetchAvailableModels: (AiConfig) -> Unit,
     onSaveScheduleConfig: (ScheduleConfig) -> Unit,
-    onTriggerScheduledDigestNow: () -> Unit
+    onTriggerScheduledDigestNow: () -> Unit,
+    onDeleteUserFeedback: (Long) -> Unit,
+    onClearUserFeedbacks: () -> Unit
 ) {
     var editingRule by remember { mutableStateOf<HighlightRuleEntity?>(null) }
 
@@ -295,7 +298,9 @@ fun SettingsScreen(
                                 onSelectSection(SettingsSection.RULE_EDITOR)
                             },
                             onToggleRule = onToggleRule,
-                            onReEvaluateAll = onReEvaluateAll
+                            onReEvaluateAll = onReEvaluateAll,
+                            onDeleteUserFeedback = onDeleteUserFeedback,
+                            onClearUserFeedbacks = onClearUserFeedbacks
                         )
                     }
 
@@ -1014,169 +1019,362 @@ private fun HighlightRulesDetailContent(
     onAddNew: () -> Unit,
     onEditRule: (HighlightRuleEntity) -> Unit,
     onToggleRule: (HighlightRuleEntity, Boolean) -> Unit,
-    onReEvaluateAll: () -> Unit
+    onReEvaluateAll: () -> Unit,
+    onDeleteUserFeedback: (Long) -> Unit,
+    onClearUserFeedbacks: () -> Unit
 ) {
-    NotiSurfaceCard(
-        modifier = Modifier.fillMaxWidth(),
-        showAccentBarIfNormal = false
+    val personalRules = uiState.highlightRules.filter { HighlightPriority.isPersonalRuleName(it.name) }
+    val customRules = uiState.highlightRules.filterNot { HighlightPriority.isPersonalRuleName(it.name) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NotiSurfaceCard(
+            modifier = Modifier.fillMaxWidth(),
+            showAccentBarIfNormal = false
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Chấm điểm tức thì trên máy (0đ) và tự quét lại toàn bộ thông báo khi thay đổi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilledTonalButton(onClick = onAddNew) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Thêm")
+                    }
+                }
+
+                if (uiState.highlightRules.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Chưa có luật Highlight nào. Bấm \"+ Thêm\" hoặc nhấn giữ bất kỳ thông báo nào để dạy AI tạo Bộ Luật Cá Nhân.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    if (personalRules.isNotEmpty()) {
+                        Text(
+                            text = "Bộ Luật Cá Nhân (AI tự gom theo mức ưu tiên)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        personalRules.forEach { rule ->
+                            HighlightRuleSummaryItem(
+                                rule = rule,
+                                appNameLookup = appNameLookup,
+                                parseRuleItems = parseRuleItems,
+                                onEditRule = onEditRule,
+                                onToggleRule = onToggleRule
+                            )
+                        }
+                    }
+
+                    if (customRules.isNotEmpty()) {
+                        if (personalRules.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text(
+                                text = "Luật nhóm tùy chỉnh",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        customRules.forEach { rule ->
+                            HighlightRuleSummaryItem(
+                                rule = rule,
+                                appNameLookup = appNameLookup,
+                                parseRuleItems = parseRuleItems,
+                                onEditRule = onEditRule,
+                                onToggleRule = onToggleRule
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onReEvaluateAll,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Quét lại toàn bộ thông báo ngay")
+                }
+            }
+        }
+
+        // Trí nhớ đánh giá đã dạy AI
+        UserFeedbackMemoryCard(
+            feedbacks = uiState.userFeedbacks,
+            onDelete = onDeleteUserFeedback,
+            onClearAll = onClearUserFeedbacks
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HighlightRuleSummaryItem(
+    rule: HighlightRuleEntity,
+    appNameLookup: Map<String, String>,
+    parseRuleItems: (String) -> List<String>,
+    onEditRule: (HighlightRuleEntity) -> Unit,
+    onToggleRule: (HighlightRuleEntity, Boolean) -> Unit
+) {
+    val ruleColor = parseColorHex(rule.colorHex)
+    val targetPackages = parseRuleItems(rule.targetPackagesJson)
+    val vips = parseRuleItems(rule.vipSendersJson)
+    val keywords = parseRuleItems(rule.keywordsJson)
+
+    val appsLabel = if (targetPackages.isEmpty()) {
+        "Mọi ứng dụng"
+    } else {
+        targetPackages.joinToString(", ") { pkg ->
+            appNameLookup[pkg] ?: pkg.substringAfterLast('.')
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (rule.isEnabled) 1f else 0.6f)
+            .clickable { onEditRule(rule) }
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Chấm điểm tức thì trên máy (0đ) và tự quét lại toàn bộ thông báo khi thay đổi.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(ruleColor)
+                    )
+                    Column {
+                        Text(
+                            text = rule.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val priorityInfo = HighlightPriority.fromLevel(rule.priority)
+                        Text(
+                            text = "Ưu tiên: ${priorityInfo.shortLabel} · $appsLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onEditRule(rule) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Sửa luật",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Switch(
+                        checked = rule.isEnabled,
+                        onCheckedChange = { enabled -> onToggleRule(rule, enabled) }
+                    )
+                }
+            }
+
+            if (vips.isNotEmpty()) {
+                Text(
+                    text = "VIP: ${vips.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalButton(onClick = onAddNew) {
+            }
+
+            if (keywords.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    keywords.forEach { kw ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = ruleColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = kw,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ruleColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserFeedbackMemoryCard(
+    feedbacks: List<UserFeedbackEntity>,
+    onDelete: (Long) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val ext = LocalExtendedColors.current
+
+    NotiSurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        showAccentBarIfNormal = false
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Thêm")
-                }
-            }
-
-            if (uiState.highlightRules.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                     Text(
-                        text = "Chưa có luật Highlight nào. Bấm \"+ Thêm\" để tạo nhóm Highlight riêng của bạn.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
+                        text = "Đánh giá đã dạy AI (${feedbacks.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-            } else {
-                uiState.highlightRules.forEach { rule ->
-                    val ruleColor = parseColorHex(rule.colorHex)
-                    val targetPackages = parseRuleItems(rule.targetPackagesJson)
-                    val vips = parseRuleItems(rule.vipSendersJson)
-                    val keywords = parseRuleItems(rule.keywordsJson)
-
-                    val appsLabel = if (targetPackages.isEmpty()) {
-                        "Mọi ứng dụng"
-                    } else {
-                        targetPackages.joinToString(", ") { pkg ->
-                            appNameLookup[pkg] ?: pkg.substringAfterLast('.')
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(if (rule.isEnabled) 1f else 0.6f)
-                            .clickable { onEditRule(rule) }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(12.dp)
-                                            .clip(CircleShape)
-                                            .background(ruleColor)
-                                    )
-                                    Column {
-                                        Text(
-                                            text = rule.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        val priorityInfo = HighlightPriority.fromLevel(rule.priority)
-                                        Text(
-                                            text = "Ưu tiên: ${priorityInfo.shortLabel} · $appsLabel",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onEditRule(rule) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Sửa luật",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Switch(
-                                        checked = rule.isEnabled,
-                                        onCheckedChange = { enabled -> onToggleRule(rule, enabled) }
-                                    )
-                                }
-                            }
-
-                            if (vips.isNotEmpty()) {
-                                Text(
-                                    text = "VIP: ${vips.joinToString(", ")}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            if (keywords.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    keywords.forEach { kw ->
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = ruleColor.copy(alpha = 0.14f)
-                                        ) {
-                                            Text(
-                                                text = kw,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ruleColor,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                if (feedbacks.isNotEmpty()) {
+                    TextButton(onClick = onClearAll) {
+                        Text("Xóa hết")
                     }
                 }
             }
 
-            OutlinedButton(
-                onClick = onReEvaluateAll,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+            if (feedbacks.isEmpty()) {
+                Text(
+                    text = "Chưa có đánh giá cá nhân nào. Nhấn giữ bất kỳ mẫu tin nào trong Tab Tóm tắt hoặc Tab Thông báo để dạy AI ưu tiên theo gu của bạn.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Quét lại toàn bộ thông báo ngay")
+            } else {
+                feedbacks.take(15).forEachIndexed { idx, fb ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = ext.cardBorder.copy(alpha = 0.45f))
+                    }
+                    val badgeColor = if (fb.ratedLevel <= HighlightPriority.IGNORE_LEVEL) {
+                        Color(0xFF64748B)
+                    } else {
+                        parseColorHex(HighlightPriority.fromLevel(fb.ratedLevel).badgeColorHex)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(badgeColor.copy(alpha = if (ext.isDark) 0.24f else 0.14f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = HighlightPriority.feedbackShortLabel(fb.ratedLevel),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeColor
+                                    )
+                                }
+                                Text(
+                                    text = listOf(fb.appName, fb.senderOrTitle)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (fb.sampleContent.isNotBlank()) {
+                                Text(
+                                    text = fb.sampleContent,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.bodyTextColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (fb.userComment.isNotBlank()) {
+                                Text(
+                                    text = "Ghi chú: ${fb.userComment}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onDelete(fb.id) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Xóa đánh giá",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

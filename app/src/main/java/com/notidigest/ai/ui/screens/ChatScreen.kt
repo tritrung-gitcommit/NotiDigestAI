@@ -61,6 +61,8 @@ import com.notidigest.ai.data.ai.ChatScope
 import com.notidigest.ai.data.ai.PromptBuilder
 import com.notidigest.ai.data.ai.ProposedRuleAction
 import com.notidigest.ai.data.db.ChatMessageEntity
+import com.notidigest.ai.data.db.HighlightRuleEntity
+import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.service.NotificationParser
 import com.notidigest.ai.ui.theme.LocalExtendedColors
 import com.notidigest.ai.ui.theme.NotiSurfaceCard
@@ -273,6 +275,7 @@ fun ChatScreen(
                     ChatMessageItem(
                         message = msg,
                         appNameLookup = appNameLookup,
+                        existingRules = uiState.highlightRules,
                         onApplyProposal = onApplyProposal,
                         onUndoProposal = onUndoProposal
                     )
@@ -340,6 +343,7 @@ fun ChatScreen(
 private fun ChatMessageItem(
     message: ChatMessageEntity,
     appNameLookup: Map<String, String>,
+    existingRules: List<HighlightRuleEntity>,
     onApplyProposal: (Long, ProposedRuleAction) -> Unit,
     onUndoProposal: (Long, ProposedRuleAction) -> Unit
 ) {
@@ -401,6 +405,7 @@ private fun ChatMessageItem(
                 proposal = proposal,
                 isApplied = message.isRuleApplied,
                 appNameLookup = appNameLookup,
+                existingRules = existingRules,
                 onApply = { onApplyProposal(message.id, proposal) },
                 onUndo = { onUndoProposal(message.id, proposal) }
             )
@@ -414,12 +419,21 @@ private fun RuleProposalCard(
     proposal: ProposedRuleAction,
     isApplied: Boolean,
     appNameLookup: Map<String, String>,
+    existingRules: List<HighlightRuleEntity>,
     onApply: () -> Unit,
     onUndo: () -> Unit
 ) {
     val ext = LocalExtendedColors.current
     val isExclude = proposal.actionType.equals(ProposedRuleAction.ACTION_EXCLUDE_APP, ignoreCase = true)
-    val accentColor = if (isExclude) Color(0xFF64748B) else parseColorHex(proposal.colorHex)
+    val priority = HighlightPriority.fromLevel(proposal.priority)
+    val resolvedName = proposal.name.trim().ifEmpty { priority.personalRuleName() }
+    val isPersonalBucket = !isExclude && HighlightPriority.isPersonalRuleName(resolvedName)
+    val willMergeExisting = !isExclude && existingRules.any { it.name.equals(resolvedName, ignoreCase = true) }
+    val accentColor = when {
+        isExclude -> Color(0xFF64748B)
+        isPersonalBucket -> parseColorHex(priority.badgeColorHex)
+        else -> parseColorHex(proposal.colorHex)
+    }
     val appNames = proposal.targetPackages.map { pkg ->
         appNameLookup[pkg] ?: NotificationParser.resolveKnownAppName(pkg) ?: pkg.substringAfterLast('.')
     }
@@ -433,6 +447,7 @@ private fun RuleProposalCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -446,10 +461,38 @@ private fun RuleProposalCard(
                     text = if (isExclude) {
                         "Đề xuất bỏ qua ứng dụng"
                     } else {
-                        "Đề xuất luật Highlight: ${proposal.name.ifBlank { "Luật mới" }}"
+                        resolvedName
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!isExclude) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(accentColor.copy(alpha = if (ext.isDark) 0.24f else 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = priority.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                    }
+                }
+            }
+
+            if (!isExclude && (willMergeExisting || isPersonalBucket)) {
+                Text(
+                    text = if (willMergeExisting) {
+                        "Tự gộp thêm vào luật \"$resolvedName\" đã có"
+                    } else {
+                        "Lưu vào Bộ Luật Cá Nhân theo mức ưu tiên"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 

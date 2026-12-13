@@ -145,3 +145,22 @@ interface ChatMessageDao {
     @Query("DELETE FROM chat_messages WHERE dateKey = :dateKey")
     suspend fun deleteByDate(dateKey: String)
 }
+
+@Dao
+interface UserFeedbackDao {
+
+    @Query("SELECT * FROM user_feedback ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 50): Flow<List<UserFeedbackEntity>>
+
+    @Query("SELECT * FROM user_feedback ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun getRecentOnce(limit: Int = 20): List<UserFeedbackEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: UserFeedbackEntity): Long
+
+    @Query("DELETE FROM user_feedback WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM user_feedback")
+    suspend fun deleteAll()
+}

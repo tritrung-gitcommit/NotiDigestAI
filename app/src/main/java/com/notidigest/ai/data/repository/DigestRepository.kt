@@ -14,6 +14,7 @@ import com.notidigest.ai.data.db.ChatMessageEntity
 import com.notidigest.ai.data.db.DailySummaryEntity
 import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.db.NotificationEntity
+import com.notidigest.ai.data.db.UserFeedbackEntity
 import com.notidigest.ai.data.demo.DemoNotificationSeeder
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.domain.DateRangeSelection
@@ -32,6 +33,13 @@ import java.time.format.DateTimeFormatter
 data class ReEvaluateSummary(
     val totalEvaluated: Int,
     val totalHighlighted: Int
+)
+
+data class RuleApplySnapshot(
+    val createdRuleId: Long? = null,
+    val previousRuleStates: List<HighlightRuleEntity> = emptyList(),
+    val appliedRuleName: String = "",
+    val wasMerged: Boolean = false
 )
 
 class DigestRepository(
@@ -80,6 +88,22 @@ class DigestRepository(
 
     fun observeChatMessages(dateKey: String): Flow<List<ChatMessageEntity>> {
         return database.chatMessageDao().observeByDate(dateKey)
+    }
+
+    fun observeUserFeedbacks(limit: Int = 50): Flow<List<UserFeedbackEntity>> {
+        return database.userFeedbackDao().observeRecent(limit)
+    }
+
+    suspend fun saveUserFeedback(entity: UserFeedbackEntity): Long {
+        return database.userFeedbackDao().insert(entity)
+    }
+
+    suspend fun deleteUserFeedback(id: Long) {
+        database.userFeedbackDao().deleteById(id)
+    }
+
+    suspend fun clearUserFeedbacks() {
+        database.userFeedbackDao().deleteAll()
     }
 
     suspend fun ensureInitialized() {
@@ -232,8 +256,12 @@ class DigestRepository(
         }
 
         val maskOtp = settingsStore.getMaskOtpEnabled()
+        val recentFeedbacks = database.userFeedbackDao().getRecentOnce(20)
         val (rawResponse, providerUsedLabel) = completeWithSmartFailover(
-            systemPrompt = PromptBuilder.buildDailyDigestSystemPrompt(),
+            systemPrompt = PromptBuilder.buildDailyDigestSystemPrompt(
+                userFeedbacks = recentFeedbacks,
+                maskOtpEnabled = maskOtp
+            ),
             messages = listOf(
                 LlmMessage(
                     role = "user",
@@ -283,8 +311,13 @@ class DigestRepository(
         }
 
         val maskOtp = settingsStore.getMaskOtpEnabled()
+        val recentFeedbacks = database.userFeedbackDao().getRecentOnce(20)
         val (rawResponse, providerUsedLabel) = completeWithSmartFailover(
-            systemPrompt = PromptBuilder.buildAppSummarySystemPrompt(appName),
+            systemPrompt = PromptBuilder.buildAppSummarySystemPrompt(
+                appName = appName,
+                userFeedbacks = recentFeedbacks,
+                maskOtpEnabled = maskOtp
+            ),
             messages = listOf(
                 LlmMessage(
                     role = "user",
@@ -339,13 +372,15 @@ class DigestRepository(
 
         val contextNotifications = loadNotificationsForScope(dateKey, scope)
         val existingRules = database.highlightRuleDao().observeAll().first()
+        val recentFeedbacks = database.userFeedbackDao().getRecentOnce(20)
         val maskOtp = settingsStore.getMaskOtpEnabled()
 
         val systemPrompt = PromptBuilder.buildChatSystemPrompt(
             scope = scope,
             notifications = contextNotifications,
             existingRules = existingRules,
-            maskOtpEnabled = maskOtp
+            maskOtpEnabled = maskOtp,
+            userFeedbacks = recentFeedbacks
         )
 
         val conversation = previousMessages.map { LlmMessage(it.role, it.message) } +
@@ -373,7 +408,7 @@ class DigestRepository(
     suspend fun applyProposedRule(
         messageId: Long,
         proposal: ProposedRuleAction
-    ): Pair<Long?, ReEvaluateSummary?> {
+    ): Pair<RuleApplySnapshot?, ReEvaluateSummary?> {
         val chatDao = database.chatMessageDao()
         return if (proposal.actionType.equals(ProposedRuleAction.ACTION_EXCLUDE_APP, ignoreCase = true)) {
             val currentExcluded = settingsStore.getExcludedPackages()
@@ -382,29 +417,122 @@ class DigestRepository(
             chatDao.markRuleApplied(messageId, true)
             null to null
         } else {
-            val rule = HighlightRuleEntity(
-                name = proposal.name.ifBlank { "Luật AI đề xuất" },
-                colorHex = proposal.colorHex.ifBlank { "#EF4444" },
-                priority = proposal.priority.coerceIn(
-                    HighlightPriority.MIN_LEVEL,
-                    HighlightPriority.MAX_LEVEL
-                ),
-                targetPackagesJson = encodeRuleItems(proposal.targetPackages),
-                vipSendersJson = encodeRuleItems(proposal.vipSenders),
-                keywordsJson = encodeRuleItems(proposal.keywords),
-                isEnabled = true
+            val ruleDao = database.highlightRuleDao()
+            val allExisting = ruleDao.observeAll().first()
+            val coercedPriority = proposal.priority.coerceIn(
+                HighlightPriority.MIN_LEVEL,
+                HighlightPriority.MAX_LEVEL
             )
-            val insertedRuleId = database.highlightRuleDao().upsert(rule)
+            val priorityObj = HighlightPriority.fromLevel(coercedPriority)
+            val resolvedName = proposal.name.trim().ifEmpty { priorityObj.personalRuleName() }
+            val isPersonalBucket = HighlightPriority.isPersonalRuleName(resolvedName)
+            val resolvedColor = proposal.colorHex.trim().ifEmpty { priorityObj.badgeColorHex }
+
+            val incomingPackages = proposal.targetPackages.map { it.trim() }.filter { it.isNotEmpty() }
+            val incomingSenders = proposal.vipSenders.map { it.trim() }.filter { it.isNotEmpty() }
+            val incomingKeywords = proposal.keywords.map { it.trim() }.filter { it.isNotEmpty() }
+
+            val previousStates = mutableListOf<HighlightRuleEntity>()
+
+            // Nếu áp dụng vào bộ Luật Cá Nhân (Cá nhân · *): tự chuyển mức các VIP sender trùng khỏi bucket cũ
+            if (isPersonalBucket && incomingSenders.isNotEmpty()) {
+                val otherPersonalBuckets = allExisting.filter {
+                    HighlightPriority.isPersonalRuleName(it.name) &&
+                        !it.name.equals(resolvedName, ignoreCase = true)
+                }
+                for (other in otherPersonalBuckets) {
+                    val existingSenders = parseRuleItems(other.vipSendersJson)
+                    val remainingSenders = HighlightEngine.removeTokensCaseInsensitive(existingSenders, incomingSenders)
+                    if (remainingSenders.size != existingSenders.size) {
+                        previousStates.add(other)
+                        val remainingKeywords = parseRuleItems(other.keywordsJson)
+                        if (remainingSenders.isEmpty() && remainingKeywords.isEmpty()) {
+                            ruleDao.deleteById(other.id)
+                        } else {
+                            ruleDao.upsert(
+                                other.copy(vipSendersJson = encodeRuleItems(remainingSenders))
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Nếu đã có luật trùng tên → tự gộp (auto-merge) thay vì tạo bản sao trùng tên
+            val existingSameName = allExisting.firstOrNull {
+                it.name.equals(resolvedName, ignoreCase = true)
+            }
+
+            val snapshot = if (existingSameName != null) {
+                previousStates.add(existingSameName)
+                val existingPackages = parseRuleItems(existingSameName.targetPackagesJson)
+                val mergedPackages = if (existingPackages.isEmpty() || incomingPackages.isEmpty()) {
+                    // Nếu 1 trong 2 áp dụng mọi app thì giữ mọi app để không vô tình thu hẹp luật cũ
+                    if (existingPackages.isEmpty() && incomingPackages.isNotEmpty() &&
+                        parseRuleItems(existingSameName.vipSendersJson).isEmpty() &&
+                        parseRuleItems(existingSameName.keywordsJson).isEmpty()
+                    ) {
+                        incomingPackages
+                    } else if (existingPackages.isEmpty()) {
+                        emptyList()
+                    } else {
+                        HighlightEngine.mergeTokensDistinct(existingPackages, incomingPackages)
+                    }
+                } else {
+                    HighlightEngine.mergeTokensDistinct(existingPackages, incomingPackages)
+                }
+                val mergedSenders = HighlightEngine.mergeTokensDistinct(
+                    parseRuleItems(existingSameName.vipSendersJson),
+                    incomingSenders
+                )
+                val mergedKeywords = HighlightEngine.mergeTokensDistinct(
+                    parseRuleItems(existingSameName.keywordsJson),
+                    incomingKeywords
+                )
+                ruleDao.upsert(
+                    existingSameName.copy(
+                        priority = coercedPriority,
+                        colorHex = if (isPersonalBucket) priorityObj.badgeColorHex else existingSameName.colorHex,
+                        targetPackagesJson = encodeRuleItems(mergedPackages),
+                        vipSendersJson = encodeRuleItems(mergedSenders),
+                        keywordsJson = encodeRuleItems(mergedKeywords),
+                        isEnabled = true
+                    )
+                )
+                RuleApplySnapshot(
+                    createdRuleId = null,
+                    previousRuleStates = previousStates,
+                    appliedRuleName = existingSameName.name,
+                    wasMerged = true
+                )
+            } else {
+                val rule = HighlightRuleEntity(
+                    name = resolvedName,
+                    colorHex = if (isPersonalBucket) priorityObj.badgeColorHex else resolvedColor,
+                    priority = coercedPriority,
+                    targetPackagesJson = encodeRuleItems(incomingPackages),
+                    vipSendersJson = encodeRuleItems(incomingSenders),
+                    keywordsJson = encodeRuleItems(incomingKeywords),
+                    isEnabled = true
+                )
+                val insertedRuleId = ruleDao.upsert(rule)
+                RuleApplySnapshot(
+                    createdRuleId = insertedRuleId,
+                    previousRuleStates = previousStates,
+                    appliedRuleName = resolvedName,
+                    wasMerged = false
+                )
+            }
+
             val summary = reEvaluateAllNotifications()
             chatDao.markRuleApplied(messageId, true)
-            insertedRuleId to summary
+            snapshot to summary
         }
     }
 
     suspend fun undoProposedRule(
         messageId: Long,
         proposal: ProposedRuleAction,
-        createdRuleId: Long?
+        snapshot: RuleApplySnapshot?
     ): ReEvaluateSummary? {
         val chatDao = database.chatMessageDao()
         return if (proposal.actionType.equals(ProposedRuleAction.ACTION_EXCLUDE_APP, ignoreCase = true)) {
@@ -414,13 +542,19 @@ class DigestRepository(
             chatDao.markRuleApplied(messageId, false)
             null
         } else {
-            if (createdRuleId != null && createdRuleId > 0L) {
-                database.highlightRuleDao().deleteById(createdRuleId)
+            val ruleDao = database.highlightRuleDao()
+            if (snapshot != null) {
+                snapshot.createdRuleId?.takeIf { it > 0L }?.let { createdId ->
+                    ruleDao.deleteById(createdId)
+                }
+                snapshot.previousRuleStates.forEach { prev ->
+                    ruleDao.upsert(prev)
+                }
             } else {
-                val matching = database.highlightRuleDao().observeAll().first()
+                val matching = ruleDao.observeAll().first()
                     .lastOrNull { it.name.equals(proposal.name, ignoreCase = true) }
                 if (matching != null) {
-                    database.highlightRuleDao().deleteById(matching.id)
+                    ruleDao.deleteById(matching.id)
                 }
             }
             val summary = reEvaluateAllNotifications()

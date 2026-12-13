@@ -30,3 +30,7 @@ Ghi nhận các quyết định kỹ thuật đã thống nhất với người 
    - `SecureKeyCipher` phải đồng bộ `keyLock`, tự khôi phục `AndroidKeyStore` khi HyperOS vô hiệu hóa alias và có fallback AES-256-GCM (`v2:`) để tuyệt đối không làm mất API Key thành chuỗi rỗng.
    - `GeminiProvider` tự retry 1.5s + thử model Flash dự phòng khi `503 High Demand`, và `DigestRepository` tự failover sang hãng Cloud AI khác đã nhập Key sẵn (VD: Groq) khi gặp `503`/`429`.
    - `OpenAiCompatibleProvider` tự chuẩn hóa URL (`/openai/v1` cho Groq, `/v1` cho Ollama), lọc bỏ model non-chat (`orpheus`/`compound`/`embed`), hỗ trợ Ollama `/api/tags` và cấp riêng `readTimeout = 120s`.
+10. **Bộ Luật Cá Nhân tự gom theo 5 mức ưu tiên & Trí nhớ học từ đánh giá (`v1.8.0`):**
+   - Bảng Room `user_feedback` nâng cấp qua `MIGRATION_1_2` không phá hủy dữ liệu cũ; mọi dữ liệu đánh giá trước khi đưa vào Prompt AI đều phải đi qua `maskSensitiveOtp`.
+   - Khi người dùng nhấn giữ mẫu tin ở Tab Tóm tắt hoặc Tab Thông báo để đánh giá & đẩy sang Tab Hỏi AI mà không đặt tên nhóm riêng, AI mặc định gom vào **Bộ Luật Cá Nhân** (`Cá nhân · Rất cao`, `Cá nhân · Cao`, `Cá nhân · Trung bình`, `Cá nhân · Thấp`, `Cá nhân · Rất thấp`, tối đa 5 luật gọn gàng).
+   - `DigestRepository.applyProposedRule` tự gộp chống trùng vào luật trùng tên, tự chuyển mức VIP sender khi nâng/hạ mức giữa các bucket `Cá nhân · *`, và lưu `RuleApplySnapshot` để **Hoàn tác** khôi phục chính xác 100%.
