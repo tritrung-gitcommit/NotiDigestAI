@@ -729,10 +729,30 @@ private fun AiProviderConfigContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Mỗi hãng AI lưu API Key (mã hóa Android Keystore), Model và Base URL riêng biệt — đổi qua lại không mất Key cũ.",
+                text = "Mỗi hãng AI lưu API Key (mã hóa AES-256), Model và Base URL riêng biệt — khi hãng chính quá tải (503/429), app tự dự phòng sang hãng khác đã có Key.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            // Hiển thị rõ nguồn AI đang được kích hoạt chính toàn ứng dụng
+            val activeCfg = allProfiles.activeConfig()
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (activeCfg.isReady()) ext.successContainer else ext.warningContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (activeCfg.isReady()) {
+                        "✓ Đang dùng chính: ${activeCfg.displayLabel()}"
+                    } else {
+                        "Chưa kích hoạt nguồn AI nào — hãy nhập Key và bấm 'Lưu & Dùng' hoặc 'Test kết nối AI'."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (activeCfg.isReady()) ext.successColor else ext.warningColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
 
             // Chọn hãng AI + dấu tick xanh cho hãng đã cấu hình xong
             FlowRow(
@@ -764,37 +784,65 @@ private fun AiProviderConfigContent(
                 }
             }
 
-            // Gợi ý lấy Key / thiết lập cho hãng đang chọn
+            // Gợi ý lấy Key / hướng dẫn Ollama LAN cho hãng đang chọn
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = selectedProvider.setupHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    selectedProvider.getKeyUrl?.let { url ->
-                        TextButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = selectedProvider.setupHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        selectedProvider.getKeyUrl?.let { url ->
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
                                 }
+                            ) {
+                                Text("Lấy Key")
                             }
-                        ) {
-                            Text("Lấy Key")
+                        }
+                    }
+
+                    if (selectedProvider == AiProviderType.OLLAMA) {
+                        Text(
+                            text = "Hướng dẫn kết nối Ollama nhanh:\n" +
+                                "1. Trên PC đặt biến môi trường OLLAMA_HOST=0.0.0.0 rồi khởi động lại Ollama.\n" +
+                                "2. Cho phép cổng TCP 11434 trong Windows Firewall (cùng mạng Wi-Fi với điện thoại).\n" +
+                                "3. Nhập IP LAN của PC (xem bằng lệnh ipconfig), VD: http://192.168.1.50:11434/v1 — app tự thêm /v1 nếu thiếu.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.bodyTextColor
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = baseUrl.contains("127.0.0.1"),
+                                onClick = { baseUrl = "http://127.0.0.1:11434/v1" },
+                                label = { Text("127.0.0.1 (Termux)", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = baseUrl.contains("192.168.1."),
+                                onClick = { baseUrl = "http://192.168.1.15:11434/v1" },
+                                label = { Text("LAN 192.168.1.x", style = MaterialTheme.typography.labelSmall) }
+                            )
                         }
                     }
                 }

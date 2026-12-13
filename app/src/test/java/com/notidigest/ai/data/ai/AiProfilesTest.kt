@@ -97,10 +97,12 @@ class AiProfilesTest {
     }
 
     @Test
-    fun `OpenAiCompatibleProvider parses live chat models and excludes audio or embedding models`() {
+    fun `OpenAiCompatibleProvider parses live chat models, excludes non-chat Groq models, and ranks chat models first`() {
         val sampleJson = """
             {
               "data": [
+                {"id": "canopylabs/orpheus-v1-english"},
+                {"id": "groq/compound-mini"},
                 {"id": "llama-3.3-70b-versatile"},
                 {"id": "whisper-large-v3"},
                 {"id": "llama-3.1-8b-instant"},
@@ -112,8 +114,56 @@ class AiProfilesTest {
 
         val models = OpenAiCompatibleProvider.parseAvailableModelsJson(sampleJson)
         assertEquals(
-            listOf("llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-120b"),
+            listOf("llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"),
             models
         )
+    }
+
+    @Test
+    fun `normalizeBaseUrl fixes missing scheme and missing v1 suffix for Ollama and Groq`() {
+        assertEquals(
+            "http://192.168.1.50:11434/v1",
+            AiProviderType.normalizeBaseUrl(AiProviderType.OLLAMA, "192.168.1.50:11434")
+        )
+        assertEquals(
+            "http://192.168.1.50:11434/v1",
+            AiProviderType.normalizeBaseUrl(AiProviderType.OLLAMA, "http://192.168.1.50:11434/")
+        )
+        assertEquals(
+            "http://192.168.1.50:11434/v1",
+            AiProviderType.normalizeBaseUrl(AiProviderType.OLLAMA, "http://192.168.1.50:11434/api/tags")
+        )
+        assertEquals(
+            "https://api.groq.com/openai/v1",
+            AiProviderType.normalizeBaseUrl(AiProviderType.GROQ, "https://api.groq.com")
+        )
+        assertEquals(
+            "https://api.groq.com/openai/v1",
+            AiProviderType.normalizeBaseUrl(AiProviderType.GROQ, "https://api.groq.com/openai")
+        )
+    }
+
+    @Test
+    fun `OpenAiCompatibleProvider parses Ollama native api tags response cleanly`() {
+        val ollamaTagsJson = """
+            {
+              "models": [
+                {"name": "qwen2.5:7b"},
+                {"name": "nomic-embed-text:latest"},
+                {"name": "llama3.2:3b"}
+              ]
+            }
+        """.trimIndent()
+
+        val models = OpenAiCompatibleProvider.parseOllamaTagsJson(ollamaTagsJson)
+        assertEquals(listOf("qwen2.5:7b", "llama3.2:3b"), models)
+    }
+
+    @Test
+    fun `GeminiProvider fallbackModelsFor excludes failing primary model`() {
+        val fallbacks = GeminiProvider.fallbackModelsFor("gemini-3.5-flash-lite")
+        assertTrue(fallbacks.isNotEmpty())
+        assertFalse("gemini-3.5-flash-lite" in fallbacks)
+        assertTrue("gemini-3.6-flash" in fallbacks)
     }
 }

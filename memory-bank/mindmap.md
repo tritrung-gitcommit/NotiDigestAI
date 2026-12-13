@@ -1,5 +1,5 @@
 ---
-title: NotiDigest AI — Memory Bank Mindmap (v1.6.2)
+title: NotiDigest AI — Memory Bank Mindmap (v1.6.3)
 markmap:
   colorFreezeLevel: 2
   initialExpandLevel: 2
@@ -7,7 +7,7 @@ markmap:
   duration: 350
 ---
 
-# ✨ NotiDigest AI (`v1.6.2` · Build 12)
+# ✨ NotiDigest AI (`v1.6.3` · Build 13)
 
 ## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
 - **Định danh ứng dụng**
@@ -39,10 +39,11 @@ markmap:
   - `DateRangeSelection.kt` — *Hôm nay · Hôm qua · Từ ngày–Đến ngày*
   - `DigestRepository.kt` — Điều phối Room, AI, Highlight, dọn trùng cũ, cache tóm tắt app
 - **🤖 AI Đa Nguồn (`data/ai/`)**
-  - `LlmProvider.kt` & `LlmFactory.kt` — Interface chuẩn không khóa cứng hãng
-  - `GeminiProvider.kt` — Google Gemini (`gemini-3.5-flash-lite` mặc định 2026 + `GET /models`)
-  - `OpenAiCompatibleProvider.kt` — Groq · OpenAI · OpenRouter · Ollama Local Wi-Fi
+  - `LlmProvider.kt` & `LlmFactory.kt` — Interface chuẩn + `readTimeout = 120s` riêng cho Ollama
+  - `GeminiProvider.kt` — Google Gemini (`gemini-3.5-flash-lite` mặc định + tự retry 503 & fallback model Flash + `GET /models`)
+  - `OpenAiCompatibleProvider.kt` — Groq · OpenAI · OpenRouter · Ollama (`/v1` + `/api/tags` + lọc model non-chat + chuẩn hóa URL)
   - `PromptBuilder.kt` — Che OTP, tóm tắt JSON 4 phần, `AppAiSummary`, Chat tạo luật 1 chạm (`Áp dụng / Hoàn tác`)
+  - Tự động dự phòng đa nguồn trong `DigestRepository` khi hãng chính gặp `503 High Demand` / `429`
 - **⏰ Tác Vụ Nền (`worker/`)**
   - `DigestScheduler.kt` & `DailyDigestWorker.kt` — Hẹn 1–2 mốc tóm tắt/ngày (`12:00 · 18:30`)
   - `BootRescheduleReceiver.kt` — Tự đặt lại lịch sau khi khởi động lại máy
@@ -81,7 +82,7 @@ markmap:
   - Gradle Wrapper `8.11.1` · `gh` CLI (`tritrung-gitcommit`) · `Node.js / npx` (Markmap)
 - **Kiểm tra & Đóng gói chuẩn**
   - Lệnh: `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon`
-  - Kiểm thử hiện tại: **50/50 unit test PASS** · `0 warning` · `apksigner verify PASS`
+  - Kiểm thử hiện tại: **53/53 unit test PASS** · `0 warning` · `apksigner verify PASS`
 - **Triển khai & Bảo mật**
   - Chép APK vào POCO F5 Pro qua Windows MTP (`Shell.Application`)
   - Git dùng email ẩn danh `tritrung-gitcommit@users.noreply.github.com`
@@ -94,6 +95,7 @@ markmap:
 - **`v1.5.0`** — Studio Giao diện 6 mẫu Google/hiện đại + 4 kiểu thẻ + Tách nền chuẩn WCAG (`41/41 test`)
 - **`v1.6.0`** — Memory Bank + In-App Auto-Updater từ GitHub Releases (`45/45 test`, commit `c69a44c`)
 - **`v1.6.1`** — Sửa khoảng trống khung Chat & bàn phím (`consumeWindowInsets`) + Đồng bộ kích thước toàn bộ khung trong Cài đặt (`45/45 test`)
-- **`v1.6.2` (Mới nhất · Đã Release GitHub)** — Chống trùng thông báo `Mutex` + Bỏ tiền tố lặp Zalo + Bảng màu tự chọn HSV/Hex + Thang 5 mức ưu tiên (`50/50 test`)
+- **`v1.6.2`** — Chống trùng thông báo `Mutex` + Bỏ tiền tố lặp Zalo + Bảng màu tự chọn HSV/Hex + Thang 5 mức ưu tiên (`50/50 test`)
+- **`v1.6.3` (Mới nhất · Đã Release GitHub)** — Sửa mất Key `SecureKeyCipher` + Tự retry/failover `503 High Demand` + Chuẩn hóa Groq/Ollama `/api/tags` 120s (`53/53 test`)
 - **Trạng thái hiện tại**
-  - Đã phát hành **GitHub Release `v1.6.2`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
+  - Đã phát hành **GitHub Release `v1.6.3`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!

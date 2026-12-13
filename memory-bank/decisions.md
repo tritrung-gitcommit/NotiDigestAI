@@ -26,3 +26,7 @@ Ghi nhận các quyết định kỹ thuật đã thống nhất với người 
 8. **Chống trùng đa luồng & Thang 5 mức ưu tiên (`v1.6.2`):**
    - Mọi sự kiện `onNotificationPosted` PHẢI đi qua `Mutex` tuần tự để chặn race condition khi Zalo/HyperOS phát 2 sự kiện cách nhau vài mili-giây; đồng thời chuẩn hóa loại bỏ tiền tố lặp `"$senderOrTitle: "` trên mọi đường parse trước khi tính `contentHash`.
    - Luật Highlight hỗ trợ thang 5 mức (`5 = Rất cao` → `1 = Rất thấp`, tất cả `> 0` để giữ nguyên schema Room DB v1) kèm cờ tự động migrate 1 lần (`priority_scale_v2_migrated`) cho thiết bị cũ, và bảng màu tự chọn HSV + Hex 100% Jetpack Compose native.
+9. **Lưu bền API Key, Tự dự phòng đa nguồn AI & Chuẩn hóa Ollama (`v1.6.3`):**
+   - `SecureKeyCipher` phải đồng bộ `keyLock`, tự khôi phục `AndroidKeyStore` khi HyperOS vô hiệu hóa alias và có fallback AES-256-GCM (`v2:`) để tuyệt đối không làm mất API Key thành chuỗi rỗng.
+   - `GeminiProvider` tự retry 1.5s + thử model Flash dự phòng khi `503 High Demand`, và `DigestRepository` tự failover sang hãng Cloud AI khác đã nhập Key sẵn (VD: Groq) khi gặp `503`/`429`.
+   - `OpenAiCompatibleProvider` tự chuẩn hóa URL (`/openai/v1` cho Groq, `/v1` cho Ollama), lọc bỏ model non-chat (`orpheus`/`compound`/`embed`), hỗ trợ Ollama `/api/tags` và cấp riêng `readTimeout = 120s`.

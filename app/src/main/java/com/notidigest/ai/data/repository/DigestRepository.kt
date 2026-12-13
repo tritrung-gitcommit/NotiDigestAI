@@ -1,6 +1,7 @@
 package com.notidigest.ai.data.repository
 
 import com.notidigest.ai.data.ai.AiConfig
+import com.notidigest.ai.data.ai.AiProviderType
 import com.notidigest.ai.data.ai.AllAiProfiles
 import com.notidigest.ai.data.ai.ChatScope
 import com.notidigest.ai.data.ai.LlmException
@@ -144,6 +145,8 @@ class DigestRepository(
         settingsStore.saveScheduleConfig(config)
     }
 
+    suspend fun getAiConfig(): AiConfig = settingsStore.getAiConfig()
+
     suspend fun testAiConnection(config: AiConfig): Result<String> {
         return llmFactory.create(config).testConnection()
     }
@@ -152,12 +155,74 @@ class DigestRepository(
         return llmFactory.create(config).fetchAvailableModels()
     }
 
-    suspend fun generateDailyDigest(dateRange: DateRangeSelection): Result<DailySummaryEntity> = runCatching {
-        val config = settingsStore.getAiConfig()
-        if (!config.isReady()) {
+    /**
+     * Gọi AI với nguồn chính đang kích hoạt; nếu gặp lỗi quá tải tạm thời (503 High Demand / 429)
+     * sẽ tự động dự phòng sang hãng Cloud AI khác đã nhập sẵn API Key (VD: Gemini quá tải → tự sang Groq).
+     */
+    private suspend fun completeWithSmartFailover(
+        systemPrompt: String,
+        messages: List<LlmMessage>,
+        expectJson: Boolean
+    ): Pair<String, String> {
+        val allProfiles = settingsStore.allAiProfilesFlow.first()
+        val primaryConfig = allProfiles.activeConfig()
+        if (!primaryConfig.isReady()) {
             throw LlmException("Bạn chưa cấu hình API Key / Model AI. Hãy mở Tab Cài đặt để thiết lập.")
         }
 
+        val primaryProvider = llmFactory.create(primaryConfig)
+        try {
+            val reply = primaryProvider.complete(
+                systemPrompt = systemPrompt,
+                messages = messages,
+                expectJson = expectJson
+            )
+            return reply to primaryProvider.displayLabel
+        } catch (primaryError: Throwable) {
+            if (!isTransientOverloadError(primaryError)) {
+                throw primaryError
+            }
+
+            val fallbackOrder = listOf(
+                AiProviderType.GROQ,
+                AiProviderType.GEMINI,
+                AiProviderType.OPENROUTER,
+                AiProviderType.OPENAI
+            )
+            val backups = fallbackOrder
+                .filter { it != primaryConfig.providerType }
+                .map { allProfiles.profileFor(it) }
+                .filter { it.isReady() }
+
+            for (backupConfig in backups) {
+                val backupProvider = llmFactory.create(backupConfig)
+                val attempt = runCatching {
+                    backupProvider.complete(
+                        systemPrompt = systemPrompt,
+                        messages = messages,
+                        expectJson = expectJson
+                    )
+                }
+                if (attempt.isSuccess) {
+                    return attempt.getOrThrow() to "${backupProvider.displayLabel} (dự phòng)"
+                }
+            }
+
+            throw primaryError
+        }
+    }
+
+    private fun isTransientOverloadError(error: Throwable): Boolean {
+        val msg = error.message.orEmpty().lowercase()
+        return "503" in msg ||
+            "429" in msg ||
+            "high demand" in msg ||
+            "overloaded" in msg ||
+            "quá tải" in msg ||
+            "vượt giới hạn" in msg
+    }
+
+    suspend fun generateDailyDigest(dateRange: DateRangeSelection): Result<DailySummaryEntity> = runCatching {
         val notifications = database.notificationDao().getByDateRangeOnce(
             startDateKey = dateRange.startDateKey,
             endDateKey = dateRange.endDateKey
@@ -167,9 +232,7 @@ class DigestRepository(
         }
 
         val maskOtp = settingsStore.getMaskOtpEnabled()
-        val provider = llmFactory.create(config)
-
-        val rawResponse = provider.complete(
+        val (rawResponse, providerUsedLabel) = completeWithSmartFailover(
             systemPrompt = PromptBuilder.buildDailyDigestSystemPrompt(),
             messages = listOf(
                 LlmMessage(
@@ -188,7 +251,7 @@ class DigestRepository(
         val entity = DailySummaryEntity(
             dateKey = dateRange.storageKey,
             summaryJson = PromptBuilder.encodeStructuredDigest(structured),
-            providerUsed = provider.displayLabel,
+            providerUsed = providerUsedLabel,
             notificationCount = notifications.size,
             createdAt = System.currentTimeMillis()
         )
@@ -219,15 +282,8 @@ class DigestRepository(
             }
         }
 
-        val config = settingsStore.getAiConfig()
-        if (!config.isReady()) {
-            throw LlmException("Chưa cấu hình API Key / Model AI. Hãy mở Tab Cài đặt để thiết lập.")
-        }
-
         val maskOtp = settingsStore.getMaskOtpEnabled()
-        val provider = llmFactory.create(config)
-
-        val rawResponse = provider.complete(
+        val (rawResponse, providerUsedLabel) = completeWithSmartFailover(
             systemPrompt = PromptBuilder.buildAppSummarySystemPrompt(appName),
             messages = listOf(
                 LlmMessage(
@@ -247,7 +303,7 @@ class DigestRepository(
         val entity = DailySummaryEntity(
             dateKey = storageKey,
             summaryJson = PromptBuilder.encodeAppSummary(parsed),
-            providerUsed = provider.displayLabel,
+            providerUsed = providerUsedLabel,
             notificationCount = appNotifications.size,
             createdAt = System.currentTimeMillis()
         )
@@ -295,8 +351,7 @@ class DigestRepository(
         val conversation = previousMessages.map { LlmMessage(it.role, it.message) } +
             LlmMessage("user", cleanText)
 
-        val provider = llmFactory.create(config)
-        val rawReply = provider.complete(
+        val (rawReply, _) = completeWithSmartFailover(
             systemPrompt = systemPrompt,
             messages = conversation,
             expectJson = false

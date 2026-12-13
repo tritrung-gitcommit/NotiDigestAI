@@ -36,14 +36,14 @@ enum class AiProviderType(
         suggestedModels = listOf(
             "llama-3.3-70b-versatile",
             "llama-3.1-8b-instant",
-            "openai/gpt-oss-120b",
-            "openai/gpt-oss-20b"
+            "meta-llama/llama-4-scout-17b-16e-instruct",
+            "qwen/qwen3-32b"
         ),
         defaultBaseUrl = "https://api.groq.com/openai/v1",
         requiresApiKey = true,
         keyHint = "gsk_...",
         getKeyUrl = "https://console.groq.com/keys",
-        setupHint = "Có gói miễn phí, tốc độ phản hồi cực nhanh."
+        setupHint = "Có gói miễn phí, tốc độ phản hồi cực nhanh — khuyên dùng llama-3.3-70b-versatile hoặc llama-3.1-8b-instant."
     ),
     OPENAI(
         displayName = "OpenAI",
@@ -88,6 +88,48 @@ enum class AiProviderType(
             return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: GEMINI
         }
 
+        fun normalizeBaseUrl(provider: AiProviderType, rawUrl: String?): String {
+            var trimmed = rawUrl?.trim().orEmpty().trimEnd('/')
+            if (trimmed.isEmpty()) return provider.defaultBaseUrl
+
+            if (!trimmed.startsWith("http://", ignoreCase = true) &&
+                !trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                val scheme = if (provider == OLLAMA) "http://" else "https://"
+                trimmed = scheme + trimmed
+            }
+
+            val lower = trimmed.lowercase()
+            return when (provider) {
+                GROQ -> {
+                    when {
+                        lower.endsWith("/openai/v1") -> trimmed
+                        lower.endsWith("/openai") -> "$trimmed/v1"
+                        lower == "https://api.groq.com" || lower == "https://api.groq.com/v1" ->
+                            "https://api.groq.com/openai/v1"
+                        else -> trimmed
+                    }
+                }
+                OPENAI -> {
+                    if (lower == "https://api.openai.com") "$trimmed/v1" else trimmed
+                }
+                OPENROUTER -> {
+                    when {
+                        lower == "https://openrouter.ai" -> "https://openrouter.ai/api/v1"
+                        lower == "https://openrouter.ai/api" -> "https://openrouter.ai/api/v1"
+                        else -> trimmed
+                    }
+                }
+                OLLAMA -> {
+                    // Hỗ trợ người dùng chỉ nhập http://192.168.1.x:11434 hoặc nhầm /api/tags, /api/chat
+                    val apiIdx = lower.indexOf("/api")
+                    val cleanRoot = if (apiIdx > 0) trimmed.substring(0, apiIdx).trimEnd('/') else trimmed
+                    if (cleanRoot.lowercase().endsWith("/v1")) cleanRoot else "$cleanRoot/v1"
+                }
+                GEMINI -> trimmed
+            }
+        }
+
         fun migrateDeprecatedModelIfNeeded(provider: AiProviderType, savedModel: String?): String {
             val trimmed = savedModel?.trim().orEmpty()
             if (trimmed.isEmpty()) return provider.defaultModel
@@ -126,7 +168,7 @@ data class AiConfig(
         return hasModel && hasUrl && hasKey
     }
 
-    fun effectiveBaseUrl(): String = baseUrl.trim().ifEmpty { providerType.defaultBaseUrl }
+    fun effectiveBaseUrl(): String = AiProviderType.normalizeBaseUrl(providerType, baseUrl)
     fun effectiveModel(): String = model.trim().ifEmpty { providerType.defaultModel }
     fun displayLabel(): String = "${providerType.shortName} · ${effectiveModel()}"
 }

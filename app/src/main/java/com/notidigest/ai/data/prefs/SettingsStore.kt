@@ -56,7 +56,7 @@ class SettingsStore(private val context: Context) {
             AiConfig(
                 providerType = type,
                 apiKey = decryptedKey,
-                baseUrl = storedUrl?.takeIf { it.isNotBlank() } ?: type.defaultBaseUrl,
+                baseUrl = AiProviderType.normalizeBaseUrl(type, storedUrl),
                 model = AiProviderType.migrateDeprecatedModelIfNeeded(type, storedModel)
             )
         }
@@ -172,7 +172,8 @@ class SettingsStore(private val context: Context) {
 
     suspend fun saveAiConfig(config: AiConfig) {
         val type = config.providerType
-        val encryptedKey = SecureKeyCipher.encrypt(config.apiKey.trim())
+        val cleanKey = config.apiKey.trim()
+        val encryptedKey = if (cleanKey.isEmpty()) "" else SecureKeyCipher.encrypt(cleanKey)
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_AI_PROVIDER] = type.name
             prefs[providerApiKeyPref(type)] = encryptedKey

@@ -1,5 +1,17 @@
 # Changelog — NotiDigest AI
 
+## `v1.6.3` (`versionCode = 13`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.3`)*
+- **Sửa lỗi mất API Key sau khi Test AI (`SecureKeyCipher.kt`, `SettingsStore.kt`, `MainViewModel.kt`):**
+  - Đồng bộ hóa truy cập `AndroidKeyStore` (`keyLock`), tự tạo lại alias khi bị vô hiệu hóa trên HyperOS và thêm fallback mã hóa cục bộ AES-256-GCM (`v2:`) để không bao giờ âm thầm trả về `""`.
+  - Xác minh đọc ngược cấu hình đã lưu ngay trong `testAiConnection` và hiển thị rõ nguồn AI đang dùng chính trong `SettingsScreen.kt`.
+- **Chống `503 High Demand` Gemini & Tự dự phòng đa nguồn (`GeminiProvider.kt`, `DigestRepository.kt`):**
+  - Tự retry 1.5s, tự thử các model Flash dự phòng cùng hãng Gemini, và tự failover sang hãng Cloud AI khác đã nhập Key sẵn (VD: Groq) khi gặp `503`/`429`.
+- **Chuẩn hóa Groq & Ollama (`LlmModels.kt`, `OpenAiCompatibleProvider.kt`, `LlmFactory.kt`, `SettingsScreen.kt`):**
+  - Lọc sạch model không hỗ trợ Chat (`orpheus`, `compound`, `playai`, `embed`...) và xếp ưu tiên model chat chuẩn lên đầu; hiện chi tiết `serverMsg` lỗi `404`; retry bỏ `response_format` trên cả `400`/`422`.
+  - Tự chuẩn hóa Base URL (`normalizeBaseUrl`), fallback `/api/tags` cho Ollama, nâng `readTimeout = 120s` cho Ollama, thêm hướng dẫn mở LAN 3 bước và nút điền nhanh URL.
+- **Sửa kẹp ưu tiên `1..5` (`MainViewModel.kt`):** Thay `priority.coerceIn(1, 2)` còn sót thành `coerceIn(1, 5)`.
+- **Kiểm thử & phát hành:** **53/53 unit test PASS** (+3 test mới), 0 warning, phát hành GitHub Release `v1.6.3`.
+
 ## `v1.6.2` (`versionCode = 12`) — 2026-12-13 *(Đã phát hành GitHub Release `v1.6.2`)*
 - **Chống trùng thông báo cùng khung giờ triệt để (`AppNotificationListener.kt`, `NotificationParser.kt`, `MainViewModel.kt`, `MainActivity.kt`):**
   - Thêm `Mutex` xử lý tuần tự trong `onNotificationPosted` diệt triệt để race condition khi Zalo/HyperOS bắn 2 sự kiện cách nhau vài mili-giây.

@@ -26,6 +26,7 @@ import com.notidigest.ai.data.update.AppUpdateInfo
 import com.notidigest.ai.data.update.AppUpdateManager
 import com.notidigest.ai.data.update.UpdateDownloadState
 import com.notidigest.ai.domain.DateRangeSelection
+import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.service.AppNotificationListener
 import com.notidigest.ai.service.NotificationParser
 import com.notidigest.ai.ui.theme.UiThemeConfig
@@ -682,7 +683,9 @@ class MainViewModel(
         viewModelScope.launch {
             repository.saveAiConfig(config)
             aiTestResult.value = null
-            snackbarMessage.value = "Đã lưu cấu hình AI (${config.displayLabel()})."
+            summaryError.value = null
+            appSummaryError.value = null
+            snackbarMessage.value = "Đã lưu & kích hoạt ${config.displayLabel()} làm nguồn AI chính."
         }
     }
 
@@ -690,10 +693,28 @@ class MainViewModel(
         viewModelScope.launch {
             isTestingAi.value = true
             aiTestResult.value = null
+            summaryError.value = null
+            appSummaryError.value = null
+
+            // Lưu trước rồi đọc ngược lại từ DataStore để xác nhận chắc chắn API Key đã lưu bền vững
             repository.saveAiConfig(config)
-            val result = repository.testAiConnection(config)
+            val persisted = repository.getAiConfig()
+            val effectiveConfig = if (persisted.providerType == config.providerType && persisted.isReady()) {
+                persisted
+            } else {
+                config
+            }
+
+            val result = repository.testAiConnection(effectiveConfig)
             aiTestResult.value = result.fold(
-                onSuccess = { msg -> AiTestResult(isSuccess = true, message = msg) },
+                onSuccess = { msg ->
+                    val persistenceWarning = if (!persisted.isReady()) {
+                        " (Cảnh báo: bộ nhớ bảo mật chưa lưu được Key, hãy bấm Lưu & Dùng lại)"
+                    } else {
+                        " · Đã lưu & đặt làm nguồn AI chính"
+                    }
+                    AiTestResult(isSuccess = true, message = "$msg$persistenceWarning")
+                },
                 onFailure = { err ->
                     AiTestResult(
                         isSuccess = false,
@@ -845,7 +866,10 @@ class MainViewModel(
                 id = existingId,
                 name = cleanName,
                 colorHex = colorHex,
-                priority = priority.coerceIn(1, 2),
+                priority = priority.coerceIn(
+                    HighlightPriority.MIN_LEVEL,
+                    HighlightPriority.MAX_LEVEL
+                ),
                 targetPackagesJson = repository.encodeRuleItems(targetPackages),
                 vipSendersJson = repository.encodeRuleItems(vipSenders),
                 keywordsJson = repository.encodeRuleItems(keywords),

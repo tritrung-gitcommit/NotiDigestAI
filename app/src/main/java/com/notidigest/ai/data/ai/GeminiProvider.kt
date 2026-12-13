@@ -1,6 +1,7 @@
 package com.notidigest.ai.data.ai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.addJsonObject
@@ -39,11 +40,10 @@ class GeminiProvider(
             throw LlmException("Chưa nhập API Key cho Google Gemini. Hãy vào Cài đặt để cấu hình.")
         }
 
-        val model = config.effectiveModel()
+        val primaryModel = config.effectiveModel()
         val baseUrl = config.effectiveBaseUrl().trimEnd('/')
-        val url = "$baseUrl/models/$model:generateContent"
 
-        val payload = buildJsonObject {
+        val payloadString = buildJsonObject {
             if (systemPrompt.isNotBlank()) {
                 putJsonObject("systemInstruction") {
                     putJsonArray("parts") {
@@ -67,16 +67,54 @@ class GeminiProvider(
                     put("responseMimeType", "application/json")
                 }
             }
+        }.toString()
+
+        fun buildRequestFor(modelId: String): Request {
+            return Request.Builder()
+                .url("$baseUrl/models/$modelId:generateContent")
+                .addHeader("x-goog-api-key", apiKey)
+                .addHeader("Content-Type", "application/json")
+                .post(payloadString.toRequestBody(mediaType))
+                .build()
         }
 
-        val request = Request.Builder()
-            .url(url)
-            .addHeader("x-goog-api-key", apiKey)
-            .addHeader("Content-Type", "application/json")
-            .post(payload.toString().toRequestBody(mediaType))
-            .build()
+        // Lần gọi chính
+        var lastError: Throwable? = null
+        try {
+            return@withContext executeRequest(buildRequestFor(primaryModel), primaryModel)
+        } catch (e: GeminiHttpException) {
+            lastError = e
+            if (e.code != 503 && e.code != 429) {
+                throw LlmException(e.message ?: "Lỗi Google Gemini (HTTP ${e.code}).", e)
+            }
+        }
 
-        executeRequest(request)
+        // Tự thử lại 1 lần sau 1.5s khi gặp 503 High Demand / 429 tạm thời
+        delay(1_500L)
+        try {
+            return@withContext executeRequest(buildRequestFor(primaryModel), primaryModel)
+        } catch (e: GeminiHttpException) {
+            lastError = e
+            if (e.code != 503) {
+                throw LlmException(e.message ?: "Lỗi Google Gemini (HTTP ${e.code}).", e)
+            }
+        }
+
+        // Nếu model chính vẫn báo 503 High Demand → tự thử model Flash dự phòng cùng hãng Gemini
+        for (fallbackModel in fallbackModelsFor(primaryModel)) {
+            try {
+                return@withContext executeRequest(buildRequestFor(fallbackModel), fallbackModel)
+            } catch (_: GeminiHttpException) {
+                // Thử model dự phòng tiếp theo
+            } catch (_: LlmException) {
+                // Thử model dự phòng tiếp theo
+            }
+        }
+
+        throw LlmException(
+            lastError?.message ?: "Máy chủ Google Gemini đang quá tải tạm thời (503 High Demand).",
+            lastError
+        )
     }
 
     override suspend fun testConnection(): Result<String> = runCatching {
@@ -122,7 +160,7 @@ class GeminiProvider(
         }
     }
 
-    private fun executeRequest(request: Request): String {
+    private fun executeRequest(request: Request, modelId: String): String {
         val response = try {
             httpClient.newCall(request).execute()
         } catch (e: IOException) {
@@ -132,7 +170,7 @@ class GeminiProvider(
         response.use { res ->
             val rawBody = res.body?.string().orEmpty()
             if (!res.isSuccessful) {
-                throw LlmException(formatApiError(res.code, rawBody))
+                throw GeminiHttpException(res.code, formatApiError(res.code, rawBody, modelId))
             }
 
             return parseCandidateText(rawBody)
@@ -153,7 +191,11 @@ class GeminiProvider(
         }.getOrNull()
     }
 
-    private fun formatApiError(code: Int, rawBody: String): String {
+    private fun formatApiError(
+        code: Int,
+        rawBody: String,
+        modelId: String = config.effectiveModel()
+    ): String {
         val serverMsg = runCatching {
             json.parseToJsonElement(rawBody).jsonObject["error"]
                 ?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
@@ -162,17 +204,30 @@ class GeminiProvider(
         return when (code) {
             400 -> "Yêu cầu không hợp lệ (400): ${serverMsg ?: "Kiểm tra lại tên Model hoặc API Key."}"
             401, 403 -> "API Key Google Gemini không hợp lệ hoặc bị từ chối ($code)."
-            404 -> "Không tìm thấy model '${config.effectiveModel()}' (404). Model này có thể đã cũ — hãy bấm 'Tải danh sách Model từ API' hoặc thử 'gemini-3.5-flash-lite'."
-            429 -> "Đã vượt giới hạn gọi miễn phí / quota của Gemini (429). Vui lòng thử lại sau ít phút."
+            404 -> "Không tìm thấy model '$modelId' (404). Model này có thể đã cũ — hãy bấm 'Tải danh sách Model từ API' hoặc thử 'gemini-3.5-flash-lite'."
+            429 -> "Đã vượt giới hạn gọi miễn phí / quota của Gemini (429). Vui lòng thử lại sau ít phút hoặc chuyển sang Groq."
+            503 -> "Máy chủ Google Gemini ($modelId) đang quá tải tạm thời (503 High Demand). Hãy thử lại sau vài giây hoặc chuyển sang hãng AI khác (VD: Groq)."
             else -> "Lỗi Google Gemini (HTTP $code): ${serverMsg ?: rawBody.take(180)}"
         }
     }
+
+    private class GeminiHttpException(val code: Int, message: String) : Exception(message)
 
     companion object {
         private val parserJson = Json { ignoreUnknownKeys = true }
         private val excludedSubstrings = listOf(
             "embedding", "aqa", "imagen", "veo", "tts", "-image", "live", "audio", "robotics", "computer-use"
         )
+        private val fallbackCandidates = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-3.8-flash"
+        )
+
+        fun fallbackModelsFor(primaryModel: String): List<String> {
+            val clean = primaryModel.trim()
+            return fallbackCandidates.filterNot { it.equals(clean, ignoreCase = true) }
+        }
 
         fun parseAvailableModelsJson(rawBody: String): List<String> {
             return runCatching {
