@@ -8,6 +8,7 @@ import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.data.repository.DigestRepository
 import com.notidigest.ai.data.update.AppUpdateManager
 import com.notidigest.ai.domain.HighlightEngine
+import com.notidigest.ai.service.NotificationListenerRebinder
 import com.notidigest.ai.worker.AppUpdateScheduler
 import com.notidigest.ai.worker.DigestScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,10 @@ class NotiDigestApp : Application() {
 
         appScope.launch {
             repository.ensureInitialized()
+            NotificationListenerRebinder.ensureBoundIfPermitted(
+                context = this@NotiDigestApp,
+                allowComponentToggle = true
+            )
             val schedule = settingsStore.getScheduleConfig()
             if (schedule.isEnabled) {
                 DigestScheduler.syncSchedules(this@NotiDigestApp, schedule)

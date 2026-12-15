@@ -1,5 +1,13 @@
 # Changelog — NotiDigest AI
 
+## `v1.8.1` (`versionCode = 16`) — 2026-12-15 *(Đã phát hành GitHub Release `v1.8.1`)*
+- **Khắc phục triệt để lỗi Xiaomi / HyperOS mất kết nối dịch vụ đọc thông báo sau khi cập nhật APK:**
+  - Tạo [NotificationListenerRebinder.kt](file:///c:/Users/Admin/Desktop/NotiDigestAI/app/src/main/java/com/notidigest/ai/service/NotificationListenerRebinder.kt): tự phục hồi kết nối 2 tầng (`NotificationListenerService.requestRebind` → sau `2.5s` tự kích hoạt `PackageManager` toggle component + `requestRebind` có cooldown 15s chống lặp), đồng thời cung cấp lối tắt mở thẳng trang **Tự khởi chạy (Autostart)** của Xiaomi/HyperOS.
+  - Bổ sung `ACTION_MY_PACKAGE_REPLACED` trong `AndroidManifest.xml` và `BootRescheduleReceiver.kt` để tự rebind dịch vụ & đồng bộ lịch ngay khi vừa cài đè bản cập nhật OTA.
+  - Nâng cấp `AppNotificationListener.kt`: đồng bộ nhanh `activeNotifications` đang nằm trên thanh trạng thái khi vừa kết nối lại (chống trùng tự động), tự gọi `requestSoftRebind` khi `onListenerDisconnected()`.
+  - Nâng cấp UI (`AppNav.kt`, `SettingsScreen.kt`, `MainViewModel.kt`, `MainActivity.kt`): tự gọi `ensureNotificationListenerBound()` khi mở app / `onResume()`, thêm Banner cảnh báo toàn cục 1 chạm + nút **"Kích hoạt lại dịch vụ ngay"** và mục mở **Tự khởi chạy (Xiaomi / HyperOS)** trong *Cài đặt → Quyền hệ thống*.
+- **Kiểm thử & phát hành:** **64/64 unit test PASS** (+2 test `NotificationListenerRebinderTest`), 0 warning, phát hành GitHub Release `v1.8.1`.
+
 ## `v1.8.0` (`versionCode = 15`) — 2026-12-14 *(Đã phát hành GitHub Release `v1.8.0`)*
 - **Nhấn giữ (đè chọn) mẫu tin để Đánh giá & Dạy AI học (`FeedbackTrainingSheet.kt`, `AppSurfaceCard.kt`, `DigestScreen.kt`, `FeedScreen.kt`):**
   - Bổ sung `onLongClick` kèm phản hồi rung nhẹ trên `NotiSurfaceCard` và từng mục trong bản tin AI (*Nổi bật*, *Việc cần làm*, *Tóm tắt theo App*, *Highlight Offline*) lẫn ô tin trong Tab Thông báo (kèm nút đánh giá trong `NotificationGroupDetailSheet`).

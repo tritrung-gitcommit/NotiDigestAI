@@ -90,6 +90,7 @@ import com.notidigest.ai.data.db.HighlightRuleEntity
 import com.notidigest.ai.data.db.UserFeedbackEntity
 import com.notidigest.ai.data.prefs.SettingsStore
 import com.notidigest.ai.domain.HighlightPriority
+import com.notidigest.ai.service.NotificationListenerRebinder
 import com.notidigest.ai.ui.theme.LayoutDensity
 import com.notidigest.ai.ui.theme.LocalExtendedColors
 import com.notidigest.ai.ui.theme.LocalUiThemeConfig
@@ -125,6 +126,8 @@ fun SettingsScreen(
     onOpenNotificationAccess: () -> Unit,
     onRequestPostNotifications: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onForceRebindListener: () -> Unit,
+    onOpenXiaomiAutostart: () -> Unit,
     onReopenOnboarding: () -> Unit,
     onSeedDemo: () -> Unit,
     onClearDemo: () -> Unit,
@@ -254,6 +257,8 @@ fun SettingsScreen(
                             onOpenNotificationAccess = onOpenNotificationAccess,
                             onRequestPostNotifications = onRequestPostNotifications,
                             onOpenBatterySettings = onOpenBatterySettings,
+                            onForceRebindListener = onForceRebindListener,
+                            onOpenXiaomiAutostart = onOpenXiaomiAutostart,
                             onReopenOnboarding = onReopenOnboarding
                         )
                     }
@@ -537,10 +542,13 @@ private fun PermissionsDetailContent(
     onOpenNotificationAccess: () -> Unit,
     onRequestPostNotifications: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onForceRebindListener: () -> Unit,
+    onOpenXiaomiAutostart: () -> Unit,
     onReopenOnboarding: () -> Unit
 ) {
     val perms = uiState.permissionStatus
     val listenerAlive = uiState.isListenerServiceConnected
+    val isXiaomi = remember { NotificationListenerRebinder.isXiaomiDevice() }
     val ext = LocalExtendedColors.current
 
     NotiSurfaceCard(
@@ -556,17 +564,46 @@ private fun PermissionsDetailContent(
                 color = if (listenerAlive) ext.successContainer else ext.warningContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = when {
-                        listenerAlive -> "✓ Dịch vụ đọc thông báo đang kết nối và lắng nghe trực tiếp mọi app (trừ app bỏ qua)."
-                        perms.notificationAccessGranted -> "Đã cấp quyền đọc thông báo — đang chờ Android kích hoạt dịch vụ (thử tắt/bật lại quyền nếu chưa thấy tin mới)."
-                        else -> "Chưa cấp quyền đọc thông báo — hãy làm theo Hướng dẫn 3 bước bên dưới."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = if (listenerAlive) ext.successColor else ext.warningColor,
-                    modifier = Modifier.padding(12.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = when {
+                            listenerAlive -> "✓ Dịch vụ đọc thông báo đang kết nối và lắng nghe trực tiếp mọi app (trừ app bỏ qua)."
+                            perms.notificationAccessGranted -> "Đã cấp quyền đọc thông báo nhưng hệ thống đang tạm ngắt dịch vụ (thường gặp trên Xiaomi/HyperOS sau khi cập nhật bản mới)."
+                            else -> "Chưa cấp quyền đọc thông báo — hãy làm theo Hướng dẫn 3 bước bên dưới."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (listenerAlive) ext.successColor else ext.warningColor
+                    )
+
+                    if (!listenerAlive && perms.notificationAccessGranted) {
+                        FilledTonalButton(
+                            onClick = onForceRebindListener,
+                            enabled = !uiState.isRebindingListener,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (uiState.isRebindingListener) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Đang kích hoạt lại dịch vụ...")
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Kích hoạt lại dịch vụ ngay")
+                            }
+                        }
+                    }
+                }
             }
 
             PermissionRow(
@@ -596,6 +633,36 @@ private fun PermissionsDetailContent(
                 actionLabel = "Mở pin",
                 onAction = onOpenBatterySettings
             )
+
+            if (isXiaomi) {
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Tự khởi chạy (Xiaomi / HyperOS)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Bật Tự khởi chạy nền để HyperOS không chặn dịch vụ sau khi cập nhật hoặc khởi động lại máy.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilledTonalButton(onClick = onOpenXiaomiAutostart) {
+                        Text("Mở")
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 

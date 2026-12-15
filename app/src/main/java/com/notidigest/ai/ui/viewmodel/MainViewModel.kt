@@ -30,6 +30,7 @@ import com.notidigest.ai.data.update.UpdateDownloadState
 import com.notidigest.ai.domain.DateRangeSelection
 import com.notidigest.ai.domain.HighlightPriority
 import com.notidigest.ai.service.AppNotificationListener
+import com.notidigest.ai.service.NotificationListenerRebinder
 import com.notidigest.ai.service.NotificationParser
 import com.notidigest.ai.ui.screens.FeedbackTargetSample
 import com.notidigest.ai.ui.theme.UiThemeConfig
@@ -94,6 +95,7 @@ data class MainUiState(
     val onboardingCompleted: Boolean? = null,
     val permissionStatus: PermissionStatus = PermissionStatus(),
     val isListenerServiceConnected: Boolean = false,
+    val isRebindingListener: Boolean = false,
     val allAiProfiles: AllAiProfiles = AllAiProfiles(),
     val aiConfig: AiConfig = AiConfig(),
     val scheduleConfig: ScheduleConfig = ScheduleConfig(),
@@ -161,10 +163,12 @@ class MainViewModel(
     private val isCheckingUpdate = MutableStateFlow(false)
     private val updateCheckMessage = MutableStateFlow<String?>(null)
     private val updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    private val isRebindingListener = MutableStateFlow(false)
 
     private val appliedRuleSnapshotsByMessageId = mutableMapOf<Long, RuleApplySnapshot>()
     private var autoAppSummaryJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var ensureListenerBoundJob: Job? = null
     private var lastForegroundDedupMs: Long = 0L
 
     init {
@@ -273,14 +277,28 @@ class MainViewModel(
         ModelDiscoveryBundle(modelsMap, fetching, fetchErr, schedule, appSummary)
     }
 
+    private val listenerStatusFlow = combine(
+        AppNotificationListener.isServiceConnected,
+        isRebindingListener
+    ) { connected, rebinding ->
+        connected to rebinding
+    }
+
     private val deviceFlow = combine(
         installedApps,
         permissionStatus,
-        AppNotificationListener.isServiceConnected,
+        listenerStatusFlow,
         snackbarMessage,
         modelDiscoveryFlow
-    ) { apps, perms, listenerConnected, message, discovery ->
-        DeviceBundle(apps, perms, listenerConnected, message, discovery)
+    ) { apps, perms, listenerStatus, message, discovery ->
+        DeviceBundle(
+            apps = apps,
+            perms = perms,
+            listenerConnected = listenerStatus.first,
+            isRebindingListener = listenerStatus.second,
+            message = message,
+            discovery = discovery
+        )
     }
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -334,6 +352,7 @@ class MainViewModel(
             onboardingCompleted = settingsBundle.onboardingDone,
             permissionStatus = deviceBundle.perms,
             isListenerServiceConnected = deviceBundle.listenerConnected,
+            isRebindingListener = deviceBundle.isRebindingListener,
             allAiProfiles = aiBundle.allProfiles,
             aiConfig = aiBundle.allProfiles.activeConfig(),
             scheduleConfig = deviceBundle.discovery.scheduleConfig,
@@ -382,6 +401,47 @@ class MainViewModel(
         lastForegroundDedupMs = now
         viewModelScope.launch {
             runCatching { repository.cleanupCumulativeDuplicates() }
+        }
+    }
+
+    fun ensureNotificationListenerBound() {
+        if (AppNotificationListener.isServiceConnected.value) return
+        if (!NotificationListenerRebinder.hasNotificationAccess(appContext)) return
+        if (ensureListenerBoundJob?.isActive == true) return
+        ensureListenerBoundJob = viewModelScope.launch {
+            NotificationListenerRebinder.ensureBoundIfPermitted(
+                context = appContext,
+                allowComponentToggle = true
+            )
+        }
+    }
+
+    fun forceRebindNotificationListener() {
+        if (isRebindingListener.value) return
+        if (!NotificationListenerRebinder.hasNotificationAccess(appContext)) {
+            snackbarMessage.value = "Bạn chưa bật Quyền đọc thông báo trong Cài đặt hệ thống."
+            return
+        }
+        viewModelScope.launch {
+            isRebindingListener.value = true
+            NotificationListenerRebinder.forceComponentToggleRebind(
+                context = appContext,
+                forceNow = true
+            )
+            var connected = AppNotificationListener.isServiceConnected.value
+            repeat(14) {
+                if (connected) return@repeat
+                delay(250L)
+                connected = AppNotificationListener.isServiceConnected.value
+            }
+            isRebindingListener.value = false
+            snackbarMessage.value = if (connected) {
+                "✓ Đã kích hoạt lại dịch vụ đọc thông báo thành công!"
+            } else if (NotificationListenerRebinder.isXiaomiDevice()) {
+                "HyperOS vẫn đang chặn dịch vụ — hãy bật Tự khởi chạy (Autostart) hoặc tắt/bật lại Quyền đọc thông báo."
+            } else {
+                "Đã gửi yêu cầu kích hoạt lại — hãy thử tắt/bật lại Quyền đọc thông báo nếu chưa thấy tin mới."
+            }
         }
     }
 
@@ -1134,6 +1194,7 @@ class MainViewModel(
         val apps: List<InstalledAppInfo>,
         val perms: PermissionStatus,
         val listenerConnected: Boolean,
+        val isRebindingListener: Boolean,
         val message: String?,
         val discovery: ModelDiscoveryBundle
     )

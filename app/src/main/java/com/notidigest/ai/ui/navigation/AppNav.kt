@@ -1,15 +1,26 @@
 package com.notidigest.ai.ui.navigation
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,17 +29,22 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -120,6 +136,8 @@ fun AppNav(
     onOpenNotificationAccess: () -> Unit,
     onRequestPostNotifications: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onForceRebindListener: () -> Unit,
+    onOpenXiaomiAutostart: () -> Unit,
     onReopenOnboarding: () -> Unit,
     onSnackbarShown: () -> Unit
 ) {
@@ -129,6 +147,18 @@ fun AppNav(
     val currentRoute = backStackEntry?.destination?.route
     var settingsSection by remember { mutableStateOf(SettingsSection.MENU) }
     var pendingFeedbackSample by remember { mutableStateOf<FeedbackTargetSample?>(null) }
+    var showListenerDisconnectedBanner by remember { mutableStateOf(false) }
+
+    val listenerNeedsReconnect = uiState.permissionStatus.notificationAccessGranted &&
+        !uiState.isListenerServiceConnected
+    LaunchedEffect(listenerNeedsReconnect) {
+        if (listenerNeedsReconnect) {
+            delay(3_000L)
+            showListenerDisconnectedBanner = true
+        } else {
+            showListenerDisconnectedBanner = false
+        }
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage
@@ -201,6 +231,61 @@ fun AppNav(
                 )
             }
 
+            if (showListenerDisconnectedBanner && listenerNeedsReconnect) {
+                Surface(
+                    color = extColors.warningContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .clickable {
+                            settingsSection = SettingsSection.PERMISSIONS
+                            navigateToTab(AppTab.SETTINGS)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = extColors.warningColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Dịch vụ đọc thông báo đang tạm dừng sau cập nhật.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = extColors.warningColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = onForceRebindListener,
+                            enabled = !uiState.isRebindingListener
+                        ) {
+                            if (uiState.isRebindingListener) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Kích hoạt lại", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -270,6 +355,8 @@ fun AppNav(
                         onOpenNotificationAccess = onOpenNotificationAccess,
                         onRequestPostNotifications = onRequestPostNotifications,
                         onOpenBatterySettings = onOpenBatterySettings,
+                        onForceRebindListener = onForceRebindListener,
+                        onOpenXiaomiAutostart = onOpenXiaomiAutostart,
                         onReopenOnboarding = onReopenOnboarding,
                         onSeedDemo = onSeedDemo,
                         onClearDemo = onClearDemo,

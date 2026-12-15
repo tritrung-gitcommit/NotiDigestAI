@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.notidigest.ai.service.NotificationListenerRebinder
 import com.notidigest.ai.ui.navigation.AppNav
 import com.notidigest.ai.ui.screens.OnboardingScreen
 import com.notidigest.ai.ui.theme.NotiDigestTheme
@@ -157,6 +158,8 @@ class MainActivity : ComponentActivity() {
                             onOpenNotificationAccess = ::openNotificationListenerSettings,
                             onRequestPostNotifications = ::requestPostNotificationsPermission,
                             onOpenBatterySettings = ::openBatteryOptimizationSettings,
+                            onForceRebindListener = viewModel::forceRebindNotificationListener,
+                            onOpenXiaomiAutostart = ::openXiaomiAutostartSettings,
                             onReopenOnboarding = viewModel::reopenOnboarding,
                             onSnackbarShown = viewModel::clearSnackbar
                         )
@@ -175,6 +178,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updatePermissionStatus()
+        viewModel.ensureNotificationListenerBound()
         viewModel.retryInstallIfPermissionJustGranted(::launchApkInstaller)
         viewModel.runBackgroundDeduplication()
     }
@@ -239,6 +243,13 @@ class MainActivity : ComponentActivity() {
             Uri.fromParts("package", packageName, null)
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(intent) }
+    }
+
+    private fun openXiaomiAutostartSettings() {
+        val intent = NotificationListenerRebinder.createXiaomiAutostartIntent(this)
+        runCatching { startActivity(intent) }.onFailure {
+            openAppDetailsSettings()
+        }
     }
 
     private fun openNotificationListenerSettings() {

@@ -2,7 +2,7 @@
 
 **Ứng dụng Android đọc toàn bộ thông báo trong ngày (kèm mốc giờ chính xác), phân loại Highlight Offline-first, Tóm tắt AI đa nguồn (tự động theo lịch hoặc theo khoảng ngày tùy chọn) và Trò chuyện trực tiếp với AI trên điện thoại.**
 
-> **[⬇️ TẢI FILE APK MỚI NHẤT (v1.8.0) TẠI ĐÂY](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest)**
+> **[⬇️ TẢI FILE APK MỚI NHẤT (v1.8.1) TẠI ĐÂY](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest)**
 
 ---
 
@@ -31,7 +31,7 @@
 ## Hướng dẫn cài đặt APK trên điện thoại Android (Android 8.0 – 15)
 
 ### Bước 1: Tải và cài file `.apk`
-1. Vào trang [**Releases mới nhất**](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest) và tải file **`NotiDigestAI-v1.8.0.apk`**.
+1. Vào trang [**Releases mới nhất**](https://github.com/tritrung-gitcommit/NotiDigestAI/releases/latest) và tải file **`NotiDigestAI-v1.8.1.apk`**.
    *(Từ bản `v1.6.0` trở đi, khi có phiên bản mới trên GitHub, app sẽ tự báo và hỗ trợ tải & cập nhật trực tiếp ngay trong ứng dụng.)*
 2. Mở file bằng **ứng dụng Quản lý tệp (File Manager) gốc của điện thoại** (trên Xiaomi/POCO dùng app *Quản lý tệp* màu vàng cài sẵn) → bấm **Cài đặt**.
    - Nếu máy hỏi quyền cài ứng dụng không xác định, hãy bấm **Cho phép**.

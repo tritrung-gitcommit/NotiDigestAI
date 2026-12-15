@@ -1,5 +1,5 @@
 ---
-title: NotiDigest AI — Memory Bank Mindmap (v1.8.0)
+title: NotiDigest AI — Memory Bank Mindmap (v1.8.1)
 markmap:
   colorFreezeLevel: 2
   initialExpandLevel: 2
@@ -7,7 +7,7 @@ markmap:
   duration: 350
 ---
 
-# ✨ NotiDigest AI (`v1.8.0` · Build 15)
+# ✨ NotiDigest AI (`v1.8.1` · Build 16)
 
 ## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
 - **Định danh ứng dụng**
@@ -27,7 +27,8 @@ markmap:
 
 ## 🏗️ 2. Kiến Trúc & Bản Đồ Mã Nguồn
 - **🔔 Đọc Thông Báo (`service/`)**
-  - `AppNotificationListener.kt` — `NotificationListenerService` (`exported=true`), khóa `Mutex` tuần tự diệt race condition, lọc `isOngoing` & group summary rỗng, chống trùng 2 phút / 30 phút cho history stack
+  - `AppNotificationListener.kt` — `NotificationListenerService` (`exported=true`), khóa `Mutex` tuần tự, lọc `isOngoing` & group summary rỗng, chống trùng 2 phút / 30 phút, đồng bộ `activeNotifications` khi rebind
+  - `NotificationListenerRebinder.kt` — Tự phục hồi kết nối 2 tầng (`requestRebind` + toggle component chống lặp 15s) đặc trị lỗi kẹt unbind trên Xiaomi/HyperOS + lối tắt Autostart
   - `NotificationParser.kt` — `parseAll` tách `MessagingStyle`, `stripRedundantTitlePrefix` bỏ lặp tên nhóm/người gửi, `extractIncrementalNewLines`, `findRedundantCumulativeDuplicateIds`
 - **💾 Dữ Liệu Cục Bộ (`data/db/`, `data/prefs/`, `data/apps/`)**
   - `Entities.kt` & `Daos.kt` & `AppDatabase.kt` — 5 bảng Room (`v2`, `MIGRATION_1_2`): `notifications`, `highlight_rules`, `daily_summaries`, `chat_messages`, `user_feedback` (trí nhớ đánh giá dạy AI)
@@ -47,7 +48,7 @@ markmap:
   - Tự động dự phòng đa nguồn trong `DigestRepository` khi hãng chính gặp `503 High Demand` / `429`
 - **⏰ Tác Vụ Nền (`worker/`)**
   - `DigestScheduler.kt` & `DailyDigestWorker.kt` — Lịch tự tóm tắt đa mốc giờ (tối đa 8 mốc/ngày, có nút `+ Thêm mốc giờ`)
-  - `BootRescheduleReceiver.kt` — Tự đặt lại lịch sau khi khởi động lại máy
+  - `BootRescheduleReceiver.kt` — Tự đặt lại lịch & tự rebind dịch vụ đọc thông báo sau `BOOT_COMPLETED` và `MY_PACKAGE_REPLACED`
   - `AppUpdateScheduler.kt` & `AppUpdateCheckWorker.kt` — Tự kiểm tra GitHub Release mỗi 24h
 - **🚀 Tự Động Cập Nhật OTA (`data/update/`)**
   - `AppUpdateModels.kt` — `VersionComparator` (SemVer), `GitHubReleaseParser`
@@ -84,7 +85,7 @@ markmap:
   - Gradle Wrapper `8.11.1` · `gh` CLI (`tritrung-gitcommit`) · `Node.js / npx` (Markmap)
 - **Kiểm tra & Đóng gói chuẩn**
   - Lệnh: `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon`
-  - Kiểm thử hiện tại: **62/62 unit test PASS** · `0 warning` · `apksigner verify PASS`
+  - Kiểm thử hiện tại: **64/64 unit test PASS** · `0 warning` · `apksigner verify PASS`
 - **Triển khai & Bảo mật**
   - Chép APK vào POCO F5 Pro qua Windows MTP (`Shell.Application`)
   - Git dùng email ẩn danh `tritrung-gitcommit@users.noreply.github.com`
@@ -100,6 +101,7 @@ markmap:
 - **`v1.6.2`** — Chống trùng thông báo `Mutex` + Bỏ tiền tố lặp Zalo + Bảng màu tự chọn HSV/Hex + Thang 5 mức ưu tiên (`50/50 test`)
 - **`v1.6.3`** — Sửa mất Key `SecureKeyCipher` + Tự retry/failover `503 High Demand` + Chuẩn hóa Groq/Ollama `/api/tags` 120s (`53/53 test`)
 - **`v1.7.0`** — Gộp tin cùng phút thành 1 ô chat + Menu Cài đặt 1 dòng gọn + Thêm nhiều mốc giờ tóm tắt (`57/57 test`)
-- **`v1.8.0` (Mới nhất · Đã Release GitHub)** — Nhấn giữ đánh giá mẫu tin + AI học từ đánh giá & comment + Tự gom vào Bộ Luật Cá Nhân theo 5 mức ưu tiên (`62/62 test`)
+- **`v1.8.0`** — Nhấn giữ đánh giá mẫu tin + AI học từ đánh giá & comment + Tự gom vào Bộ Luật Cá Nhân theo 5 mức ưu tiên (`62/62 test`)
+- **`v1.8.1` (Mới nhất · Đã Release GitHub)** — Sửa triệt để lỗi Xiaomi/HyperOS mất kết nối dịch vụ đọc thông báo sau cập nhật APK (`MY_PACKAGE_REPLACED`, rebind 2 tầng, nút kích hoạt lại 1 chạm & Autostart Xiaomi · `64/64 test`)
 - **Trạng thái hiện tại**
-  - Đã phát hành **GitHub Release `v1.8.0`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
+  - Đã phát hành **GitHub Release `v1.8.1`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
