@@ -20,6 +20,8 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -185,6 +188,9 @@ fun AppNav(
     }
 
     val extColors = LocalExtendedColors.current
+    val settingsAttention = uiState.settingsAttention(
+        includeDisconnectedListener = showListenerDisconnectedBanner
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -208,7 +214,27 @@ fun AppNav(
                                 }
                                 navigateToTab(tab)
                             },
-                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
+                            icon = {
+                                if (tab == AppTab.SETTINGS && settingsAttention.totalCount > 0) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge(
+                                                containerColor = Color(0xFFEF4444),
+                                                contentColor = Color.White
+                                            ) {
+                                                Text(
+                                                    text = settingsAttention.totalCount.toString(),
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        Icon(imageVector = tab.icon, contentDescription = tab.label)
+                                    }
+                                } else {
+                                    Icon(imageVector = tab.icon, contentDescription = tab.label)
+                                }
+                            },
                             label = { Text(tab.label) }
                         )
                     }

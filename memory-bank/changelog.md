@@ -1,5 +1,14 @@
 # Changelog — NotiDigest AI
 
+## `v1.8.2` (`versionCode = 17`) — 2026-12-15 *(Đã phát hành GitHub Release `v1.8.2`)*
+- **Vòng tròn đỏ kèm số (`1`, `2`, `3`) trên icon Tab `Cài đặt` (`AppNav.kt`, `MainViewModel.kt`):**
+  - Thêm `SettingsAttentionSummary` đếm 3 mục cần chú ý (*Cập nhật ứng dụng mới*, *Quyền hệ thống thiếu hoặc dịch vụ đọc thông báo mất kết nối*, *Nguồn AI chưa cài*) và hiển thị qua `BadgedBox` Material 3 màu đỏ trên icon bánh răng ở thanh điều hướng đáy (chống chớp 3 giây đầu khi mở app).
+- **Chấm tròn đỏ trên từng mục cần xử lý trong Menu Cài đặt (`SettingsScreen.kt`):**
+  - Gắn chấm tròn đỏ `10dp` có viền tách nền ngay góc trên phải icon của đúng mục cần xử lý (**Cập nhật ứng dụng**, **Quyền hệ thống**, **Nguồn AI & API Key**), đồng thời báo rõ `"Mất kết nối"` màu đỏ khi đủ 3/3 quyền nhưng dịch vụ đọc thông báo bị ngắt, và hiển thị dòng tóm tắt gọn dưới tiêu đề *"Cài đặt"*.
+- **Tự động kiểm tra bản mới nhạy hơn (`AppUpdateManager.kt`, `MainActivity.kt`):**
+  - Giảm `AUTO_CHECK_COOLDOWN_MS` từ `6 giờ` → `15 phút` và gọi `checkForUpdateIfStale()` trong `onResume()` để chấm đỏ tự bật ngay khi có bản mới trên GitHub mà không phải vào kiểm tra thủ công.
+- **Kiểm thử & phát hành:** **65/65 unit test PASS** (+1 test mới trong `AppUpdateTest`), 0 warning, phát hành GitHub Release `v1.8.2`.
+
 ## `v1.8.1` (`versionCode = 16`) — 2026-12-15 *(Đã phát hành GitHub Release `v1.8.1`)*
 - **Khắc phục triệt để lỗi Xiaomi / HyperOS mất kết nối dịch vụ đọc thông báo sau khi cập nhật APK:**
   - Tạo [NotificationListenerRebinder.kt](file:///c:/Users/Admin/Desktop/NotiDigestAI/app/src/main/java/com/notidigest/ai/service/NotificationListenerRebinder.kt): tự phục hồi kết nối 2 tầng (`NotificationListenerService.requestRebind` → sau `2.5s` tự kích hoạt `PackageManager` toggle component + `requestRebind` có cooldown 15s chống lặp), đồng thời cung cấp lối tắt mở thẳng trang **Tự khởi chạy (Autostart)** của Xiaomi/HyperOS.

@@ -77,6 +77,49 @@ data class AiTestResult(
     val message: String
 )
 
+data class SettingsAttentionSummary(
+    val hasAppUpdate: Boolean = false,
+    val needsPermissionAttention: Boolean = false,
+    val needsAiConfigAttention: Boolean = false
+) {
+    val totalCount: Int
+        get() = listOf(hasAppUpdate, needsPermissionAttention, needsAiConfigAttention).count { it }
+
+    fun summaryLine(availableUpdateVersion: String?): String? {
+        if (totalCount == 0) return null
+        val highlights = buildList {
+            if (hasAppUpdate) {
+                add(if (!availableUpdateVersion.isNullOrBlank()) "Có bản mới v$availableUpdateVersion" else "Có bản cập nhật mới")
+            }
+            if (needsPermissionAttention) add("Kiểm tra quyền hệ thống")
+            if (needsAiConfigAttention) add("Chưa cài đặt AI")
+        }
+        return "$totalCount mục cần chú ý · ${highlights.joinToString(" · ")}"
+    }
+
+    companion object {
+        fun evaluate(
+            hasAppUpdate: Boolean,
+            permissionStatus: PermissionStatus,
+            isListenerServiceConnected: Boolean,
+            includeDisconnectedListener: Boolean,
+            isAiReady: Boolean
+        ): SettingsAttentionSummary {
+            val missingAnyPermission = !permissionStatus.notificationAccessGranted ||
+                !permissionStatus.postNotificationsGranted ||
+                !permissionStatus.ignoringBatteryOptimizations
+            val listenerDown = includeDisconnectedListener &&
+                permissionStatus.notificationAccessGranted &&
+                !isListenerServiceConnected
+            return SettingsAttentionSummary(
+                hasAppUpdate = hasAppUpdate,
+                needsPermissionAttention = missingAnyPermission || listenerDown,
+                needsAiConfigAttention = !isAiReady
+            )
+        }
+    }
+}
+
 data class MainUiState(
     val selectedDateRange: DateRangeSelection = DateRangeSelection.today(),
     val selectedDateKey: String = NotificationParser.todayDateKey(),
@@ -125,7 +168,17 @@ data class MainUiState(
     val isFetchingModels: Boolean = false,
     val fetchModelsError: String? = null,
     val snackbarMessage: String? = null
-)
+) {
+    fun settingsAttention(includeDisconnectedListener: Boolean = true): SettingsAttentionSummary {
+        return SettingsAttentionSummary.evaluate(
+            hasAppUpdate = availableUpdate != null,
+            permissionStatus = permissionStatus,
+            isListenerServiceConnected = isListenerServiceConnected,
+            includeDisconnectedListener = includeDisconnectedListener,
+            isAiReady = aiConfig.isReady()
+        )
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
@@ -173,7 +226,7 @@ class MainViewModel(
 
     init {
         refreshInstalledApps()
-        checkForUpdateOnStartup()
+        checkForUpdateIfStale()
     }
 
     private val notificationsForDate = selectedDateRange.flatMapLatest { range ->
@@ -455,7 +508,7 @@ class MainViewModel(
         }
     }
 
-    private fun checkForUpdateOnStartup() {
+    fun checkForUpdateIfStale() {
         viewModelScope.launch {
             val autoEnabled = repository.autoCheckUpdateEnabledFlow.first()
             if (!autoEnabled) return@launch

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -356,8 +357,11 @@ private fun SettingsMenuHub(
         perms.postNotificationsGranted,
         perms.ignoringBatteryOptimizations
     ).count { it }
+    val listenerDisconnected = perms.notificationAccessGranted && !uiState.isListenerServiceConnected
     val enabledRulesCount = uiState.highlightRules.count { it.isEnabled }
     val aiReady = uiState.aiConfig.isReady()
+    val attention = uiState.settingsAttention(includeDisconnectedListener = true)
+    val attentionSummaryText = attention.summaryLine(uiState.availableUpdate?.versionName)
 
     Column(
         modifier = Modifier
@@ -366,12 +370,33 @@ private fun SettingsMenuHub(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = "Cài đặt",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
+            if (attentionSummaryText != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                    )
+                    Text(
+                        text = attentionSummaryText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFEF4444),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(2.dp))
@@ -385,12 +410,14 @@ private fun SettingsMenuHub(
             onClick = { onSelectSection(SettingsSection.APPEARANCE) }
         )
 
+        val permissionsAllGood = grantedCount == 3 && !listenerDisconnected
         SettingsMenuRow(
             icon = Icons.Rounded.Security,
-            iconTint = if (grantedCount == 3) Color(0xFF10B981) else Color(0xFFEF4444),
+            iconTint = if (permissionsAllGood) Color(0xFF10B981) else Color(0xFFEF4444),
             title = "Quyền hệ thống",
-            badgeText = "$grantedCount/3",
-            badgeColor = if (grantedCount == 3) Color(0xFF10B981) else Color(0xFFEF4444),
+            badgeText = if (grantedCount == 3 && listenerDisconnected) "Mất kết nối" else "$grantedCount/3",
+            badgeColor = if (permissionsAllGood) Color(0xFF10B981) else Color(0xFFEF4444),
+            showAttentionDot = attention.needsPermissionAttention,
             onClick = { onSelectSection(SettingsSection.PERMISSIONS) }
         )
 
@@ -400,6 +427,7 @@ private fun SettingsMenuHub(
             title = "Nguồn AI & API Key",
             badgeText = if (aiReady) uiState.aiConfig.providerType.shortName else "Chưa cài",
             badgeColor = if (aiReady) Color(0xFF10B981) else Color(0xFFF59E0B),
+            showAttentionDot = attention.needsAiConfigAttention,
             onClick = { onSelectSection(SettingsSection.AI_CONFIG) }
         )
 
@@ -453,6 +481,7 @@ private fun SettingsMenuHub(
             title = "Cập nhật ứng dụng",
             badgeText = if (updateInfo != null) "Mới v${updateInfo.versionName}" else "v${BuildConfig.VERSION_NAME}",
             badgeColor = if (updateInfo != null) Color(0xFFEF4444) else Color(0xFF10B981),
+            showAttentionDot = attention.hasAppUpdate,
             onClick = { onSelectSection(SettingsSection.APP_UPDATE) }
         )
     }
@@ -465,6 +494,7 @@ private fun SettingsMenuRow(
     title: String,
     badgeText: String,
     badgeColor: Color,
+    showAttentionDot: Boolean = false,
     onClick: () -> Unit
 ) {
     val ext = LocalExtendedColors.current
@@ -486,19 +516,32 @@ private fun SettingsMenuRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconTint.copy(alpha = if (ext.isDark) 0.22f else 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
-                )
+            Box(modifier = Modifier.size(40.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(iconTint.copy(alpha = if (ext.isDark) 0.22f else 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                if (showAttentionDot) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .align(Alignment.TopEnd)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .border(1.5.dp, ext.cardBackground, CircleShape)
+                    )
+                }
             }
 
             Text(

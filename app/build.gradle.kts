@@ -16,8 +16,8 @@ android {
         applicationId = "com.notidigest.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.8.1"
+        versionCode = 17
+        versionName = "1.8.2"
 
         buildConfigField("String", "GITHUB_REPO_OWNER", "\"tritrung-gitcommit\"")
         buildConfigField("String", "GITHUB_REPO_NAME", "\"NotiDigestAI\"")

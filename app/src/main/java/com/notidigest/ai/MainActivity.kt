@@ -179,6 +179,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         updatePermissionStatus()
         viewModel.ensureNotificationListenerBound()
+        viewModel.checkForUpdateIfStale()
         viewModel.retryInstallIfPermissionJustGranted(::launchApkInstaller)
         viewModel.runBackgroundDeduplication()
     }

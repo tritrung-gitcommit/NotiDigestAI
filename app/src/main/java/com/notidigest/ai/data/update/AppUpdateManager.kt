@@ -199,6 +199,6 @@ class AppUpdateManager(
 
     companion object {
         private const val UPDATES_CACHE_FOLDER = "apk_updates"
-        const val AUTO_CHECK_COOLDOWN_MS = 6L * 60L * 60L * 1000L // 6 giờ
+        const val AUTO_CHECK_COOLDOWN_MS = 15L * 60L * 1000L // 15 phút (tối đa 4 req/giờ, an toàn dưới giới hạn GitHub)
     }
 }

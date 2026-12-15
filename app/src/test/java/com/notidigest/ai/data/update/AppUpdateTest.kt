@@ -1,5 +1,7 @@
 package com.notidigest.ai.data.update
 
+import com.notidigest.ai.ui.viewmodel.PermissionStatus
+import com.notidigest.ai.ui.viewmodel.SettingsAttentionSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -102,5 +104,54 @@ class AppUpdateTest {
         assertEquals("—", formatFileSize(0L))
         assertEquals("512 KB", formatFileSize(512L * 1024L))
         assertEquals("12.0 MB", formatFileSize(12L * 1024L * 1024L))
+    }
+
+    @Test
+    fun settingsAttention_countsUpdatePermissionsAndAiConfigAccurately() {
+        val allGranted = PermissionStatus(
+            notificationAccessGranted = true,
+            postNotificationsGranted = true,
+            ignoringBatteryOptimizations = true
+        )
+
+        val clean = SettingsAttentionSummary.evaluate(
+            hasAppUpdate = false,
+            permissionStatus = allGranted,
+            isListenerServiceConnected = true,
+            includeDisconnectedListener = true,
+            isAiReady = true
+        )
+        assertEquals(0, clean.totalCount)
+        assertNull(clean.summaryLine(null))
+
+        val onlyUpdate = SettingsAttentionSummary.evaluate(
+            hasAppUpdate = true,
+            permissionStatus = allGranted,
+            isListenerServiceConnected = true,
+            includeDisconnectedListener = true,
+            isAiReady = true
+        )
+        assertEquals(1, onlyUpdate.totalCount)
+        assertTrue(onlyUpdate.summaryLine("1.8.2")!!.contains("v1.8.2"))
+
+        val disconnectedOnXiaomi = SettingsAttentionSummary.evaluate(
+            hasAppUpdate = false,
+            permissionStatus = allGranted,
+            isListenerServiceConnected = false,
+            includeDisconnectedListener = true,
+            isAiReady = true
+        )
+        assertEquals(1, disconnectedOnXiaomi.totalCount)
+        assertTrue(disconnectedOnXiaomi.needsPermissionAttention)
+
+        val allThree = SettingsAttentionSummary.evaluate(
+            hasAppUpdate = true,
+            permissionStatus = PermissionStatus(notificationAccessGranted = false),
+            isListenerServiceConnected = false,
+            includeDisconnectedListener = true,
+            isAiReady = false
+        )
+        assertEquals(3, allThree.totalCount)
+        assertEquals(15L * 60L * 1000L, AppUpdateManager.AUTO_CHECK_COOLDOWN_MS)
     }
 }

@@ -1,5 +1,5 @@
 ---
-title: NotiDigest AI — Memory Bank Mindmap (v1.8.1)
+title: NotiDigest AI — Memory Bank Mindmap (v1.8.2)
 markmap:
   colorFreezeLevel: 2
   initialExpandLevel: 2
@@ -7,7 +7,7 @@ markmap:
   duration: 350
 ---
 
-# ✨ NotiDigest AI (`v1.8.1` · Build 16)
+# ✨ NotiDigest AI (`v1.8.2` · Build 17)
 
 ## 🎯 1. Tổng Quan & Nguyên Tắc Cốt Lõi
 - **Định danh ứng dụng**
@@ -54,7 +54,7 @@ markmap:
   - `AppUpdateModels.kt` — `VersionComparator` (SemVer), `GitHubReleaseParser`
   - `AppUpdateManager.kt` — Check `/releases/latest`, tải `.apk` có `%`, kiểm tra ZIP header `PK`, cài đè qua `FileProvider`
 - **🎨 Giao Diện 4 Tab & Studio UI/UX (`ui/`)**
-  - `MainActivity.kt` & `AppNav.kt` — Điều hướng 4 tab, Banner cập nhật nổi, deep-link thông báo
+  - `MainActivity.kt` & `AppNav.kt` — Điều hướng 4 tab, Badge số đỏ trên Tab Cài đặt (`BadgedBox`), Banner cập nhật nổi & cảnh báo mất kết nối 1 chạm, deep-link thông báo
   - `Theme.kt`, `UiThemeConfig.kt`, `AppSurfaceCard.kt` — 6 mẫu UI/UX + 4 kiểu thẻ + `NotiSurfaceCard` chuẩn WCAG
   - `DigestScreen.kt` — Tab 1: Tóm tắt AI 4 phần + Highlight + Chọn ngày + Nhấn giữ đánh giá dạy AI
   - `ChatScreen.kt` — Tab 2: Hỏi AI + Thẻ đề xuất luật 1 chạm (hiển thị mức ưu tiên & trạng thái tự gộp)
@@ -85,7 +85,7 @@ markmap:
   - Gradle Wrapper `8.11.1` · `gh` CLI (`tritrung-gitcommit`) · `Node.js / npx` (Markmap)
 - **Kiểm tra & Đóng gói chuẩn**
   - Lệnh: `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon`
-  - Kiểm thử hiện tại: **64/64 unit test PASS** · `0 warning` · `apksigner verify PASS`
+  - Kiểm thử hiện tại: **65/65 unit test PASS** · `0 warning` · `apksigner verify PASS`
 - **Triển khai & Bảo mật**
   - Chép APK vào POCO F5 Pro qua Windows MTP (`Shell.Application`)
   - Git dùng email ẩn danh `tritrung-gitcommit@users.noreply.github.com`
@@ -102,6 +102,7 @@ markmap:
 - **`v1.6.3`** — Sửa mất Key `SecureKeyCipher` + Tự retry/failover `503 High Demand` + Chuẩn hóa Groq/Ollama `/api/tags` 120s (`53/53 test`)
 - **`v1.7.0`** — Gộp tin cùng phút thành 1 ô chat + Menu Cài đặt 1 dòng gọn + Thêm nhiều mốc giờ tóm tắt (`57/57 test`)
 - **`v1.8.0`** — Nhấn giữ đánh giá mẫu tin + AI học từ đánh giá & comment + Tự gom vào Bộ Luật Cá Nhân theo 5 mức ưu tiên (`62/62 test`)
-- **`v1.8.1` (Mới nhất · Đã Release GitHub)** — Sửa triệt để lỗi Xiaomi/HyperOS mất kết nối dịch vụ đọc thông báo sau cập nhật APK (`MY_PACKAGE_REPLACED`, rebind 2 tầng, nút kích hoạt lại 1 chạm & Autostart Xiaomi · `64/64 test`)
+- **`v1.8.1`** — Sửa triệt để lỗi Xiaomi/HyperOS mất kết nối dịch vụ đọc thông báo sau cập nhật APK (`MY_PACKAGE_REPLACED`, rebind 2 tầng, nút kích hoạt lại 1 chạm & Autostart Xiaomi · `64/64 test`)
+- **`v1.8.2` (Mới nhất · Đã Release GitHub)** — Vòng tròn đỏ kèm số (`1`–`3`) trên icon Tab Cài đặt + Chấm đỏ trên từng mục cần xử lý + Tự kiểm tra bản mới mỗi 15 phút khi mở lại app (`65/65 test`)
 - **Trạng thái hiện tại**
-  - Đã phát hành **GitHub Release `v1.8.1`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
+  - Đã phát hành **GitHub Release `v1.8.2`** — cập nhật OTA 1 chạm trực tiếp trong ứng dụng!
